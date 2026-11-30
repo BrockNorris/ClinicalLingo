@@ -16,8 +16,9 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 Mode = Literal["word", "sentence", "page"]
-Status = Literal["ok", "parse_failed", "model_timeout", "model_error", "not_found"]
+Status = Literal["ok", "parse_failed", "model_timeout", "model_error", "not_found", "retrieval_error"]
 Verdict = Literal["deeper", "clarify", "related"]
+Confidence = Literal["HIGH", "MEDIUM", "LOW"]
 
 
 # --- Input / Validation -------------------------------------------------------
@@ -54,6 +55,7 @@ class RetrievalResult(BaseModel):
     coverage: float = Field(ge=0.0, le=1.0, default=0.0)
     used_web: bool = False
     web_error: Optional[str] = None
+    web_failed: bool = False  # the tool call itself failed (timeout, network, budget), as opposed to finding nothing
     web_cache_hit: bool = False
     lexical_hits: list[str] = Field(default_factory=list)
 
@@ -66,6 +68,7 @@ class Prompt(BaseModel):
     max_tokens: int = Field(gt=0)
     timeout_s: float = Field(gt=0)
     json_mode: bool = True
+    json_schema: Optional[dict] = None  # when set, the backend constrains decoding to this schema
 
 
 # --- Postprocessing ---------------------------------------------------------------
@@ -100,6 +103,55 @@ class ExplainResult(BaseModel):
     low_confidence: bool = True
     sources: list[str] = Field(default_factory=list)
     message: Optional[str] = None  # human-readable note (e.g. "term not found in dictionary")
+    # Set by the agent orchestrator (absent on the single-pass path):
+    confidence: Optional[Confidence] = None      # lowest confidence reported by any agent
+    issues: list[str] = Field(default_factory=list)  # what the Verifier (or Researcher) flagged
+    corrected_from: Optional[str] = None         # what the student typed, when the Researcher corrected the spelling
+
+
+# --- Agent handoffs -------------------------------------------------------------------
+# Each agent passes exactly one of these to the next. `confidence` is Optional on purpose:
+# a handoff that arrives without it is treated as LOW by the orchestrator, never as fine.
+
+class ToolCall(BaseModel):
+    tool: str
+    query: str
+    ok: bool
+    note: Optional[str] = None
+    ms: float = 0.0
+
+
+class ResearchHandoff(BaseModel):
+    """Researcher -> Explainer. Carries the evidence, never any student-facing prose."""
+    request: ValidatedRequest            # the term/text to explain (spelling-corrected if corrected_from is set)
+    retrieval: RetrievalResult           # evidence; web passages already sanitised
+    corrected_from: Optional[str] = None
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    confidence: Optional[Confidence] = None
+    reasons: list[str] = Field(default_factory=list)
+
+
+class DraftHandoff(BaseModel):
+    """Explainer -> Verifier. The typed draft only; the raw model text and prompt stay behind."""
+    result: ExplainResult
+    retries: int = 0
+    model_stats: dict = Field(default_factory=dict)
+    confidence: Optional[Confidence] = None
+    reasons: list[str] = Field(default_factory=list)
+
+
+class Check(BaseModel):
+    name: str
+    passed: bool
+    detail: str = ""
+
+
+class VerifierVerdict(BaseModel):
+    """Verifier -> orchestrator. pass: show it. revise: one redraft with `issues`. reject: do not show the draft."""
+    verdict: Literal["pass", "revise", "reject"]
+    checks: list[Check] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    confidence: Confidence = "LOW"
 
 
 # --- Feedback loop ----------------------------------------------------------------------
@@ -117,6 +169,7 @@ class QuizRound(BaseModel):
     similarity: float = Field(ge=-1.0, le=1.0)
     verdict: Verdict
     follow_up: str
+    follow_up_checked: Optional[Literal["passed", "replaced", "unchecked"]] = None  # Verifier's view of a model-written follow-up
 
 
 # --- Logging ------------------------------------------------------------------------------
@@ -137,3 +190,5 @@ class RunLog(BaseModel):
     output: dict = Field(default_factory=dict)
     error: Optional[str] = None
     injected_failure: Optional[str] = None
+    confidence: Optional[str] = None
+    agents: list[dict] = Field(default_factory=list)  # one entry per agent step, in order

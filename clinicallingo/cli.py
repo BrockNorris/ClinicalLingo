@@ -27,6 +27,8 @@ def _add_common(p: argparse.ArgumentParser) -> None:
     p.add_argument("-v", "--verbose", action="store_true")
     p.add_argument("--model", default=None, help=f"Ollama generation model tag (default {GEN_MODEL})")
     p.add_argument("--json", action="store_true", help="print the full result/log as JSON instead of text")
+    p.add_argument("--no-agents", action="store_true",
+                   help="single-pass PA2 pipeline instead of Researcher -> Explainer -> Verifier (evaluation baseline)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -85,7 +87,8 @@ def _backend(args):
 
 def cmd_explain(args) -> int:
     from .pipeline import Pipeline
-    pipe = Pipeline(backend=_backend(args), allow_web=not args.no_web, inject=args.inject_failure)
+    pipe = Pipeline(backend=_backend(args), allow_web=not args.no_web, inject=args.inject_failure,
+                    agents=not args.no_agents)
     result, retrieval, entry = pipe.explain(args.text, args.mode, force_web=args.web)
     if result is None:
         print(f"Input rejected: {entry.error}", file=sys.stderr)
@@ -185,7 +188,7 @@ def cmd_failure_test(args) -> int:
         "model_timeout": "Prompt Builder -> Model (timeout_s in the Prompt contract)",
     }
     print(f"=== failure test: {args.failure} ===")
-    pipe = Pipeline(backend=_backend(args), inject=args.failure, allow_web=False)
+    pipe = Pipeline(backend=_backend(args), inject=args.failure, allow_web=False, agents=not args.no_agents)
     result, retrieval, entry = pipe.explain(args.text, args.mode)
     print(f"crashed            : no (pipeline returned normally)")
     print(f"status             : {entry.status}")
@@ -215,7 +218,7 @@ def cmd_logs(args) -> int:
 def cmd_ui(args) -> int:
     from .server import DEFAULT_PORT, serve
     return serve(port=DEFAULT_PORT if args.port is None else args.port, model=args.model,
-                 open_window=not args.no_open)
+                 open_window=not args.no_open, agents=not args.no_agents)
 
 
 def main(argv: list[str] | None = None) -> int:

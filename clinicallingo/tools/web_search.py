@@ -30,6 +30,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 
 from ..config import (ALLOWED_DOMAINS, WEB_CHUNK_CHARS, WEB_FETCH_TIMEOUT_S,
                       WEB_MAX_RESULTS, WEB_SEARCH_TIMEOUT_S, WEB_TOOL_BUDGET_S)
+from ..reliability import retry
 
 log = logging.getLogger("clinicallingo.webtool")
 
@@ -54,6 +55,7 @@ class WebResult:
     urls: list[str] = field(default_factory=list)
     chunks: list[WebChunk] = field(default_factory=list)
     error: str | None = None
+    failed: bool = False  # a search/fetch raised or the budget ran out, and no passage was obtained
 
 
 def _domain_of(url: str) -> str:
@@ -172,9 +174,13 @@ class WebSearchTool:
 
     # -- fetch -----------------------------------------------------------------------
     def _http_fetch(self, url: str) -> str:
-        r = requests.get(url, headers={"User-Agent": _UA, "Accept": "text/html,application/xhtml+xml"},
-                         timeout=self.timeout_s)
-        r.raise_for_status()
+        def get():
+            resp = requests.get(url, headers={"User-Agent": _UA, "Accept": "text/html,application/xhtml+xml"},
+                                timeout=self.timeout_s)
+            resp.raise_for_status()
+            return resp
+        # timeouts, dropped connections and 429/5xx are retried with backoff; a 404 is an answer, not a fault
+        r = retry(get, what=f"fetch {_domain_of(url)}")
         ctype = r.headers.get("content-type", "")
         if "html" not in ctype and "text" not in ctype:
             raise ValueError(f"unsupported content-type {ctype!r}")
@@ -199,7 +205,7 @@ class WebSearchTool:
             return fut.result(timeout=self.budget_s)
         except FutureTimeout:
             log.warning("web tool: exceeded %.0fs budget for %r; abandoning", self.budget_s, term)
-            return WebResult(query=term, error=f"web tool exceeded {self.budget_s:.0f}s budget")
+            return WebResult(query=term, error=f"web tool exceeded {self.budget_s:.0f}s budget", failed=True)
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
@@ -209,12 +215,13 @@ class WebSearchTool:
         try:
             urls, err = self.search(term)
         except Exception as e:  # pragma: no cover - belt and braces
-            return WebResult(query=term, error=f"search failed: {e}")
+            return WebResult(query=term, error=f"search failed: {e}", failed=True)
         if err:
             errors.append(err)
         res.urls = urls
         if not urls:
             res.error = "; ".join(errors) if errors else "no allow-listed results"
+            res.failed = bool(errors)
             return res
         for u in urls:
             try:
@@ -225,4 +232,5 @@ class WebSearchTool:
                 errors.append(f"fetch {u} failed: {type(e).__name__}: {e}")
                 log.warning("web tool: fetch %s failed: %s", u, e)
         res.error = "; ".join(errors) if errors else None
+        res.failed = bool(errors) and not res.chunks
         return res

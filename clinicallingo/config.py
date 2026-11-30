@@ -47,6 +47,13 @@ GEN_TIMEOUT_S = 120.0
 GEN_MAX_TOKENS = 400
 EMBED_TIMEOUT_S = 60.0
 
+# Agent contract
+USE_JSON_SCHEMA = True       # Explainer asks Ollama to constrain decoding to the card/rewrite schema
+SPELLING_CUTOFF = 0.88       # difflib ratio at or above which a dictionary term is offered as a spelling candidate.
+                             # "hypochoic"/"hypoechoic" = 0.95 (offered); "hyperechoic"/"hypoechoic" = 0.86 (not offered:
+                             # a different word with the opposite meaning must not be "corrected" into its neighbour)
+SPELLING_CANDIDATES = 3
+
 # Feedback-loop contract (cosine similarity between student answer and the reference answer / dictionary entry).
 # Calibrated with examples/calibrate_quiz.py on all-MiniLM-L6-v2: correct paraphrases scored 0.43-0.94
 # (median 0.71), partial answers 0.19-0.73 (median 0.33), wrong answers 0.04-0.76 (median 0.22).

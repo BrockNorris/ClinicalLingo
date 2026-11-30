@@ -77,6 +77,20 @@ python -m pytest                                     # offline unit tests, no Ol
 
 `powershell -ExecutionPolicy Bypass -File scripts\setup_drive.ps1` downloads the runtimes, provisions them in a local staging folder, pulls the models, and copies the result next to the repo in one pass. `python scripts/build_writeup.py` rebuilds `docs/architecture.png` and `docs/writeup.pdf` with headless Edge (needs the `markdown` package).
 
+## How an answer is produced (agents)
+
+Three agents run in a fixed order under a plain-code orchestrator (`clinicallingo/agents/`):
+
+| Agent | Does | May call | Hands on |
+|---|---|---|---|
+| Researcher | Finds the dictionary entries; decides whether an unknown word is a misspelling; calls the web tool when a term has no entry | dictionary retrieval, web search | evidence + confidence |
+| Explainer | Writes the definition card or plain-language rewrite from that evidence only | nothing | typed draft + confidence |
+| Verifier | Checks the draft: the term has its own entry, every number is kept, negatives stay negative, then a model "judge" looks for contradictions | nothing | pass / revise (once) / reject |
+
+The answer's confidence is the lowest any agent reported, and it is shown with the answer (HIGH, MEDIUM, LOW) along with whatever the Verifier found. A rejected draft is never shown. `--no-agents` runs the original single-pass pipeline instead, for comparison. Web calls are retried on timeouts and 5xx with backoff, and the web tool and Ollama each sit behind a circuit breaker (3 consecutive failures, 60 s). Text fetched from the web is sanitised before it is cached or put in a prompt.
+
+Known limit: the judge is the same small model that writes the draft, so it misses things; the deterministic checks are the reliable part.
+
 ## Options and environment
 
 | Flag / variable | Effect |
@@ -86,6 +100,7 @@ python -m pytest                                     # offline unit tests, no Ol
 | `--quiz`, `--answer A` | Run the feedback loop; `--answer` (repeatable) pre-supplies answers for non-interactive runs |
 | `--inject-failure X` | `oversized_input`, `empty_retrieval`, `malformed_json`, `empty_output`, `model_timeout` |
 | `--json` | Print the full run-log entry instead of text |
+| `--no-agents` | Single-pass pipeline without the Researcher / Explainer / Verifier agents |
 | `--model TAG` | Use another Ollama model tag (default `phi3:mini`) |
 | `OLLAMA_HOST` | Ollama address, default `127.0.0.1:11434` |
 | `CLINICALLINGO_GEN_MODEL`, `CLINICALLINGO_EMBED_MODEL` | Model tags (default `phi3:mini`, `all-minilm`) |

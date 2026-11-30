@@ -11,6 +11,7 @@ import numpy as np
 import requests
 
 from ..config import EMBED_MODEL, EMBED_TIMEOUT_S, ollama_base_url
+from ..reliability import retry
 
 
 class EmbedderError(RuntimeError):
@@ -46,19 +47,22 @@ class OllamaEmbedder(Embedder):
         self.base_url = base_url or ollama_base_url()
         self.batch_size = batch_size
 
+    def _post(self, batch: list[str]) -> requests.Response:
+        r = requests.post(f"{self.base_url}/api/embed", json={"model": self.model, "input": batch, "truncate": True},
+                          timeout=EMBED_TIMEOUT_S)
+        r.raise_for_status()
+        return r
+
     def _embed_raw(self, texts: list[str]) -> list[list[float]]:
         out: list[list[float]] = []
         for i in range(0, len(texts), self.batch_size):
             batch = texts[i : i + self.batch_size]
             try:
-                r = requests.post(
-                    f"{self.base_url}/api/embed",
-                    json={"model": self.model, "input": batch},
-                    timeout=EMBED_TIMEOUT_S,
-                )
-                r.raise_for_status()
+                r = retry(lambda: self._post(batch), what="embed")
             except requests.RequestException as e:
-                raise EmbedderError(f"Ollama embed request failed ({self.model}): {e}") from e
+                # include Ollama's own message: a bare "400 Bad Request" hid the cause of a crash in the Oct 2026 eval run
+                detail = (e.response.text[:200] if getattr(e, "response", None) is not None else "")
+                raise EmbedderError(f"Ollama embed request failed ({self.model}): {e} {detail}".strip()) from e
             data = r.json()
             embs = data.get("embeddings")
             if not embs:

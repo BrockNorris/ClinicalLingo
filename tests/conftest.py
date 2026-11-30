@@ -51,6 +51,10 @@ def retriever(embedder, indexes, tmp_path):
 def canned_responder(prompt: Prompt) -> str:
     """Produces schema-valid JSON for each prompt type, grounded in the test dictionary."""
     u = prompt.user
+    if "Answer as JSON: {\"faithful\"" in u:   # Verifier's judge: nothing to object to
+        return json.dumps({"faithful": True, "problems": []})
+    if "closest spelling" in u:                  # Researcher's spelling decision: not a typo
+        return json.dumps({"choice": "NONE"})
     if "Term to explain" in u:
         return json.dumps({"term": "echogenic", "plain_definition": "It shows up bright because it bounces sound back strongly.",
                            "clinical_definition": "Echogenic tissue reflects ultrasound strongly and appears bright.",
@@ -69,6 +73,15 @@ def canned_responder(prompt: Prompt) -> str:
 @pytest.fixture
 def backend():
     return FakeBackend(canned_responder)
+
+
+@pytest.fixture(autouse=True)
+def fresh_breakers():
+    """Circuit breakers are process-wide; start every test with all of them closed."""
+    from clinicallingo import reliability
+    reliability._breakers.clear()
+    yield
+    reliability._breakers.clear()
 
 
 @pytest.fixture

@@ -116,7 +116,8 @@ class App:
             self._set_progress(req_id, None)
 
         out = {"run_id": entry.run_id, "mode": mode, "mode_source": mode_source, "status": entry.status,
-               "latency_ms": entry.latency_ms, "stages": entry.stages, "can_quiz": False}
+               "latency_ms": entry.latency_ms, "stages": entry.stages, "can_quiz": False,
+               "confidence": entry.confidence, "agents": entry.agents}
         if result is None:  # rejected by Validation
             out["reason"] = (entry.error or "").removeprefix("rejected_input: ")
             return out
@@ -325,11 +326,12 @@ def open_app_window(url: str) -> None:
     webbrowser.open(url)
 
 
-def serve(port: int = DEFAULT_PORT, model: str | None = None, open_window: bool = True) -> int:
+def serve(port: int = DEFAULT_PORT, model: str | None = None, open_window: bool = True,
+          agents: bool = True) -> int:
     def factory():
         from .inference.backend import OllamaBackend
         from .pipeline import Pipeline
-        return Pipeline(backend=OllamaBackend(model=model) if model else None)
+        return Pipeline(backend=OllamaBackend(model=model) if model else None, agents=agents)
 
     def health():
         from .health import check

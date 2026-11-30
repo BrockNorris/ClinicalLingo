@@ -25,6 +25,7 @@ import numpy as np
 from ..config import (MIN_SCORE, TOP_K_BY_MODE, WEB_CACHE_DIR, WEB_RELEVANCE_SCORE,
                       WEB_TRIGGER_SCORE)
 from ..contracts import Chunk, RetrievalResult, ValidatedRequest
+from ..sanitize import content_key, sanitize_passage
 from .embedder import Embedder
 from .index import Hit, VectorIndex
 
@@ -109,11 +110,11 @@ class Retriever:
         cache_hit = any(c.index_name == "web_cache" for c in candidates.values())
 
         # 3. web tool, only when the dictionaries are weak (or the caller forces it)
-        used_web, web_error = False, None
+        used_web, web_error, web_failed = False, None, False
         need_web = force_web or (req.mode == "word" and coverage < WEB_TRIGGER_SCORE and not cache_hit)
         if allow_web and need_web and self.web_tool is not None:
             used_web = True
-            web_error = self._fetch_into_cache(req.text, qvec)
+            web_error, web_failed = self._fetch_into_cache(req.text, qvec)
             for h in self.web_cache.query(qvec, top_k=top_k, min_score=MIN_SCORE):
                 consider(h, "web_cache")
         elif need_web and self.web_tool is None and allow_web:
@@ -128,38 +129,56 @@ class Retriever:
             coverage=float(max(0.0, min(1.0, coverage))),
             used_web=used_web,
             web_error=web_error,
+            web_failed=web_failed,
             lexical_hits=lexical_terms,
             web_cache_hit=cache_hit,
         )
 
     # -- web tool integration ------------------------------------------------------
-    def _fetch_into_cache(self, term: str, qvec: np.ndarray) -> str | None:
-        """Call the tool, relevance-filter its passages against the query, persist. Returns error text or None."""
+    def _fetch_into_cache(self, term: str, qvec: np.ndarray) -> tuple[str | None, bool]:
+        """Call the tool, relevance-filter its passages against the query, persist.
+        Returns (note or None, failed). failed is True only when the tool call itself failed; an
+        EmbedderError while embedding the passages is raised, because that is Ollama failing, not the web."""
         result = self.web_tool.lookup(term)
+        failed = bool(getattr(result, "failed", False))
         if result.error and not result.chunks:
             log.warning("web tool: %s", result.error)
-            return result.error
+            return result.error, failed
         if not result.chunks:
-            return "web tool returned no passages"
+            return "web tool returned no passages", failed
 
-        texts = [c.text for c in result.chunks]
-        vecs = self.embedder.embed(texts)
+        # Write-time validation for the web cache (the system's only persistent memory): every passage is
+        # sanitised, must be relevant to the query, and is stored once (content key), so a repeated or
+        # retried tool call cannot add duplicates.
+        cleaned = []
+        for c in result.chunks:
+            text, _removed = sanitize_passage(c.text)
+            if len(text) >= 20:  # sanitising removed (nearly) everything -> not evidence
+                cleaned.append((c, text))
+        if not cleaned:
+            return "web tool: no usable text after sanitising", False
+        vecs = self.embedder.embed([t for _, t in cleaned])
         sims = vecs @ qvec
+        # entries cached before content keys existed are keyed the way a new write would be
+        known = {e.get("content_key") or content_key(sanitize_passage(e.get("definition", ""))[0])
+                 for e in self.web_cache.entries}
         entries = []
-        for c, s in zip(result.chunks, sims):
-            if s >= WEB_RELEVANCE_SCORE:  # relevance double-check
+        for (c, text), s in zip(cleaned, sims):
+            key = content_key(text)
+            if s >= WEB_RELEVANCE_SCORE and key not in known:  # relevance double-check + de-duplication
+                known.add(key)
                 entries.append({
-                    "term": term, "definition": c.text, "synonyms": [],
+                    "term": term, "definition": text, "synonyms": [],
                     "source": c.url, "domain": c.domain, "title": c.title,
-                    "embed_text": c.text, "relevance_at_fetch": float(s),
+                    "embed_text": text, "relevance_at_fetch": float(s), "content_key": key,
                 })
-        log.info("web tool: %d passages fetched, %d passed relevance >= %.2f",
+        log.info("web tool: %d passages fetched, %d new and relevant >= %.2f",
                  len(result.chunks), len(entries), WEB_RELEVANCE_SCORE)
         if not entries:
-            return f"web tool: {len(result.chunks)} passages fetched but none relevant"
+            return result.error or f"web tool: {len(result.chunks)} passages fetched, none new and relevant", False
         self.web_cache.add(entries, self.embedder)
         try:
             self.web_cache.save(self.web_cache_dir)
         except OSError as e:  # cache persistence is best-effort
             log.warning("could not persist web cache: %s", e)
-        return result.error
+        return result.error, False

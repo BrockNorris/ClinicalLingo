@@ -73,7 +73,9 @@ class OllamaBackend(ModelBackend):
             # "token repeat limit reached" (observed on a sentence rewrite); a mild penalty reduces this.
             "options": {"temperature": self.temperature, "num_predict": prompt.max_tokens, "repeat_penalty": 1.15},
         }
-        if prompt.json_mode:
+        if prompt.json_schema is not None:
+            body["format"] = prompt.json_schema  # schema-constrained decoding (Ollama structured outputs)
+        elif prompt.json_mode:
             body["format"] = "json"
         try:
             r = requests.post(f"{self.base_url}/api/chat", json=body, timeout=prompt.timeout_s)

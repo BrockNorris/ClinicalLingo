@@ -7,6 +7,7 @@ from clinicallingo.pipeline import Pipeline
 
 
 def make_pipeline(backend, embedder, retriever, run_log, **kw):
+    kw.setdefault("agents", False)  # this file covers the single-pass path; test_agents.py covers the agents
     return Pipeline(backend=backend, embedder=embedder, retriever=retriever, run_log_path=run_log, allow_web=False, **kw)
 
 

@@ -37,10 +37,14 @@ def fallback_questions(retrieval: RetrievalResult, n: int) -> list[QuizQuestion]
 
 
 class FeedbackLoop:
-    def __init__(self, backend: ModelBackend, embedder: Embedder):
+    def __init__(self, backend: ModelBackend, embedder: Embedder, verifier=None):
+        """verifier (agents.verifier.Verifier, optional): when given, model-written reference answers and
+        the "go deeper" re-explanation are judged against the retrieved entries before they are used."""
         self.backend = backend
         self.embedder = embedder
+        self.verifier = verifier
         self.last_question_source = "model"
+        self.last_follow_up_checked: str | None = None
 
     def make_questions(self, result: ExplainResult, retrieval: RetrievalResult, n: int = 2) -> list[QuizQuestion]:
         if not retrieval.chunks:
@@ -53,10 +57,17 @@ class FeedbackLoop:
                 if isinstance(q, dict) and q.get("question") and q.get("reference_answer"):
                     qs.append(QuizQuestion(question=str(q["question"]), reference_answer=str(q["reference_answer"]),
                                            based_on_term=str(q.get("based_on_term") or retrieval.chunks[0].term)))
-            if qs:
-                self.last_question_source = "model"
-                return qs
-            raise ParseFailure("no usable questions in model output")
+            if not qs:
+                raise ParseFailure("no usable questions in model output")
+            if self.verifier is not None:
+                # the reference answers decide how the student is scored, so they must agree with the entries
+                faithful, problems = self.verifier.judge_text(" ".join(q.reference_answer for q in qs), retrieval)
+                if faithful is False:
+                    log.warning("quiz reference answers rejected by the verifier (%s); using fallback questions", problems)
+                    self.last_question_source = "fallback_verifier_rejected"
+                    return fallback_questions(retrieval, n)
+            self.last_question_source = "model"
+            return qs
         except (ModelError, ParseFailure) as e:
             log.warning("quiz generation failed (%s); using fallback questions", e)
             self.last_question_source = "fallback"
@@ -83,14 +94,24 @@ class FeedbackLoop:
         return "clarify"
 
     def follow_up(self, verdict: Verdict, q: QuizQuestion, user_answer: str, retrieval: RetrievalResult) -> str:
+        self.last_follow_up_checked = None
         if verdict == "deeper":
+            fallback = f"Let's go deeper. The key idea: {q.reference_answer}"
             try:
                 text = self.backend.generate(build_deeper_prompt(q.question, q.reference_answer, user_answer, retrieval))
-                if text.strip():
-                    return "Let's go deeper. " + text.strip()
             except ModelError as e:
                 log.warning("deeper explanation failed: %s", e)
-            return f"Let's go deeper. The key idea: {q.reference_answer}"
+                return fallback
+            if not text.strip():
+                return fallback
+            if self.verifier is not None:
+                faithful, problems = self.verifier.judge_text(text, retrieval)
+                if faithful is False:
+                    log.warning("deeper explanation rejected by the verifier: %s", problems)
+                    self.last_follow_up_checked = "replaced"
+                    return fallback
+                self.last_follow_up_checked = "passed" if faithful else "unchecked"
+            return "Let's go deeper. " + text.strip()
         if verdict == "clarify":
             return f"Mostly there. The textbook wording adds: {q.reference_answer}"
         others = [c for c in retrieval.chunks if c.term.lower() != q.based_on_term.lower()][:3]
@@ -105,4 +126,5 @@ class FeedbackLoop:
         fu = self.follow_up(v, q, user_answer, retrieval)
         log.info("quiz: similarity=%.2f verdict=%s", sim, v)
         return QuizRound(question=q.question, reference_answer=q.reference_answer, user_answer=user_answer,
-                         similarity=max(-1.0, min(1.0, sim)), verdict=v, follow_up=fu)
+                         similarity=max(-1.0, min(1.0, sim)), verdict=v, follow_up=fu,
+                         follow_up_checked=self.last_follow_up_checked)

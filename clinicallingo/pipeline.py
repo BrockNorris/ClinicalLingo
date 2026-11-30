@@ -18,6 +18,11 @@ import logging
 from pathlib import Path
 from time import perf_counter
 
+from .agents.explainer import Explainer
+from .agents.orchestrator import GuardedBackend, Orchestrator
+from .agents.orchestrator import retrieval_info as summarise_retrieval
+from .agents.researcher import Researcher
+from .agents.verifier import Verifier
 from .config import INDEX_DIR, INPUT_LIMITS, RUN_LOG_PATH, WEB_CACHE_DIR
 from .contracts import ExplainResult, Prompt, QuizRound, RawInput, RetrievalResult, RunLog
 from .feedback import FeedbackLoop
@@ -25,6 +30,7 @@ from .inference.backend import FaultyBackend, ModelBackend, ModelError, ModelTim
 from .output import render
 from .postprocess import to_result
 from .prompts import build_prompt
+from .reliability import breaker
 from .retrieval.build_index import load_all
 from .retrieval.embedder import Embedder, OllamaEmbedder
 from .retrieval.index import VectorIndex
@@ -43,7 +49,7 @@ class Pipeline:
                  retriever: Retriever | None = None, web_tool: WebSearchTool | None = None,
                  allow_web: bool = True, inject: str | None = None,
                  index_dir: Path = INDEX_DIR, web_cache_dir: Path = WEB_CACHE_DIR,
-                 run_log_path: Path = RUN_LOG_PATH):
+                 run_log_path: Path = RUN_LOG_PATH, agents: bool = True):
         if inject and inject not in INJECTABLE:
             raise ValueError(f"unknown failure '{inject}', choose from {INJECTABLE}")
         self.inject = inject
@@ -59,15 +65,28 @@ class Pipeline:
         self.retriever = retriever
         base = backend or OllamaBackend()
         self.backend = FaultyBackend(base, inject) if inject in ("malformed_json", "empty_output", "model_timeout") else base
-        self.feedback = FeedbackLoop(self.backend, self.embedder)
+        # agents=True (default): Researcher -> Explainer -> Verifier under the orchestrator.
+        # agents=False (`--no-agents`): the PA2 single-pass path below, kept as the evaluation baseline.
+        self.agents = agents
+        self.orchestrator = None
+        verifier = None
+        if agents:
+            # every model call any agent makes reports to the same Ollama circuit breaker
+            self.backend = GuardedBackend(self.backend, breaker("ollama"))
+            verifier = Verifier(self.backend)
+            self.orchestrator = Orchestrator(Researcher(self.retriever, self.backend), Explainer(self.backend),
+                                             verifier, self.backend, run_log_path, inject=inject)
+        self.feedback = FeedbackLoop(self.backend, self.embedder, verifier=verifier)
 
     # -- explain -------------------------------------------------------------------------
     def explain(self, text: str, mode: str, force_web: bool = False, allow_web: bool | None = None,
                 on_stage=None) -> tuple[ExplainResult | None, RetrievalResult | None, RunLog]:
         """allow_web overrides the pipeline default for this call; on_stage(name) is called as each
         stage starts (used by the UI server to report progress)."""
-        run_id, timer = new_run_id(), StageTimer(on_stage)
         allow_web = self.allow_web if allow_web is None else allow_web
+        if self.orchestrator is not None:
+            return self.orchestrator.run(text, mode, allow_web=allow_web, force_web=force_web, on_stage=on_stage)
+        run_id, timer = new_run_id(), StageTimer(on_stage)
         model_info = {"backend": self.backend.name, "retries": 0}
         retrieval_info: dict = {}
         result: ExplainResult | None = None
@@ -99,15 +118,7 @@ class Pipeline:
                                             web_error="injected: retrieval result discarded")
         if retrieval.used_web:
             timer.add("web_search", (perf_counter() - t0) * 1000)  # tool time is included in retrieve; recorded for visibility
-        retrieval_info = {
-            "k": len(retrieval.chunks), "coverage": round(retrieval.coverage, 3),
-            "top_score": round(retrieval.chunks[0].score, 3) if retrieval.chunks else None,
-            "used_web": retrieval.used_web, "web_cache_hit": retrieval.web_cache_hit,
-            "lexical_hits": retrieval.lexical_hits,
-            "indexes": sorted({c.index_name for c in retrieval.chunks}),
-            "sources": [c.source for c in retrieval.chunks],
-            "web_error": retrieval.web_error,
-        }
+        retrieval_info = summarise_retrieval(retrieval)
 
         # 3. prompt + 4. inference + 5. postprocess (with one retry on parse failure)
         with timer.stage("build_prompt"):

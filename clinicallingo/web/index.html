@@ -72,6 +72,8 @@
   details summary { cursor: pointer; }
   details pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Consolas, monospace; }
   .waiting { color: var(--muted); font-size: 14px; }
+  .msg p.fix, .msg p.fine { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .msg p.fine { margin: 6px 0 0; }
 
   form { padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .empty form { border-top: 0; }
@@ -138,7 +140,11 @@ const STAGE_TEXT = {
   queued: "Waiting for the model", validate: "Checking the input", retrieve: "Looking it up",
   build_prompt: "Writing the explanation", infer: "Writing the explanation",
   postprocess: "Checking the answer", infer_retry: "Trying once more",
-  postprocess_retry: "Checking the answer", output: "Finishing"
+  postprocess_retry: "Checking the answer", output: "Finishing",
+  research: "Looking it up", research_spelling: "Checking the spelling", web_search: "Searching trusted sites",
+  draft: "Writing the explanation", draft_retry: "Writing it again", verify: "Checking the answer",
+  revise: "Fixing a problem the check found", revise_retry: "Fixing a problem the check found",
+  verify_revision: "Checking the answer again"
 };
 const $ = (id) => document.getElementById(id);
 const phone = $("phone"), thread = $("thread"), input = $("input"), send = $("send"),
@@ -220,8 +226,10 @@ function sourceNode(src) {
 }
 function badgeFor(d) {
   const r = d.result || {};
-  if (d.status === "ok" && !r.low_confidence) return ["ok", "Grounded in the dictionary"];
-  if (d.status === "ok") return ["warn", "Low confidence"];
+  if (d.status === "ok" && d.confidence === "HIGH") return ["ok", "Checked against the dictionary"];
+  if (d.status === "ok" && d.confidence === "MEDIUM") return ["warn", "Medium confidence"];
+  if (d.status === "ok" && !d.confidence && !r.low_confidence) return ["ok", "Grounded in the dictionary"];
+  if (d.status === "ok") return ["bad", "Low confidence: check your textbook"];
   if (d.status === "not_found") return ["info", "Not in the dictionary"];
   return ["bad", "Could not answer"];
 }
@@ -240,6 +248,19 @@ function detailsNode(d) {
     rt.chunks.forEach((c) => lines.push("  " + c.score.toFixed(2) + "  " + c.term + "  [" + c.index_name + "]"));
     if (rt.web_error) lines.push("web: " + rt.web_error);
   }
+  (d.agents || []).forEach((a) => {
+    if (a.agent === "researcher") {
+      lines.push("researcher  " + (a.confidence || "no confidence") + (a.corrected_from ? "  corrected from " + a.corrected_from : ""));
+      (a.tool_calls || []).forEach((c) => lines.push("  tool " + c.tool + " " + (c.ok ? "ok" : "FAILED") + (c.note ? "  " + c.note : "")));
+      (a.reasons || []).forEach((t) => lines.push("  " + t));
+      if (a.error) lines.push("  error: " + a.error);
+    } else if (a.agent === "explainer") {
+      lines.push("explainer   " + a.confidence + "  " + a.step + " -> " + a.status + (a.retries ? "  (1 retry)" : ""));
+    } else if (a.agent === "verifier") {
+      lines.push("verifier    " + a.confidence + "  verdict " + a.verdict);
+      (a.checks || []).forEach((c) => lines.push("  " + (c.passed ? "pass" : "FAIL") + "  " + c.name + (c.detail ? ": " + c.detail : "")));
+    }
+  });
   const r = d.result || {};
   if (r.message) lines.push("note: " + r.message);
   if (r.fallback_text) lines.push("raw model output:\n" + r.fallback_text);
@@ -252,6 +273,8 @@ function renderAnswer(box, d) {
   const [cls, label] = badgeFor(d);
   box.appendChild(el("span", "badge " + cls, label));
   const r = d.result || {};
+  if (r.corrected_from && d.status === "ok")
+    box.appendChild(el("p", "fix", "Showing “" + ((r.card && r.card.term) || "") + "”. You typed “" + r.corrected_from + "”."));
   if (d.status === "ok" && r.card) {
     box.appendChild(el("h2", null, r.card.term));
     section(box, "In plain words", r.card.plain_definition);
@@ -269,7 +292,7 @@ function renderAnswer(box, d) {
       box.appendChild(ul);
     }
   } else if (d.status === "not_found") {
-    box.appendChild(el("p", null, "I could not find this in the dictionary. Check the spelling, or set Web to Always and ask again."));
+    box.appendChild(el("p", null, "I could not find this in the dictionary, so there is no answer I can stand behind. Check the spelling, or set Web to Always and ask again."));
     const guess = r.card && r.card.clinical_definition;
     if (guess) section(box, "Unverified guess from the model", guess.replace(/^UNVERIFIED:\s*/i, ""));
   } else {
@@ -279,6 +302,10 @@ function renderAnswer(box, d) {
       ? "The model took too long. Right after Ollama starts it is still loading from the drive; ask again in a minute."
       : "The model did not produce a usable answer (" + d.status + ")."));
     if (d.reason) section(box, "Reason", d.reason);
+  }
+  if (r.issues && r.issues.length && d.status !== "error") {
+    box.appendChild(el("div", "label", d.status === "ok" ? "What the check found" : "Why"));
+    const ul = el("ul"); r.issues.forEach((t) => ul.appendChild(el("li", null, t))); box.appendChild(ul);
   }
   if (r.sources && r.sources.length) {
     box.appendChild(el("div", "label", "Sources"));
@@ -362,6 +389,10 @@ async function answerQuiz(text) {
     const kind = { related: ["ok", "Got it"], clarify: ["warn", "Mostly there"], deeper: ["info", "Let's go deeper"] }[r.verdict] || ["info", r.verdict];
     w.appendChild(el("span", "badge " + kind[0], kind[1]));
     w.appendChild(el("p", null, r.follow_up));
+    const checked = { passed: "This explanation was checked against the dictionary.",
+                      replaced: "The model's own explanation failed the check, so this is the dictionary wording.",
+                      unchecked: "This explanation could not be checked automatically." }[r.follow_up_checked];
+    if (checked) w.appendChild(el("p", "fine", checked));
     const det = el("details"); det.appendChild(el("summary", null, "Details"));
     det.appendChild(el("pre", null, "similarity " + r.similarity.toFixed(2) + " -> " + r.verdict + "\nreference answer: " + r.reference_answer));
     w.appendChild(det);
