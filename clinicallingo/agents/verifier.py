@@ -12,10 +12,13 @@ Two layers, cheapest first:
        negation_kept sentence/page: a negative finding stays negative.                fail -> revise
        cites_evidence the draft cites or mentions a retrieved entry.            fail -> LOW confidence
   2. Faithfulness judge (one model call): does the draft contradict the evidence / the original?
-       contradiction -> revise.  Judge unavailable (bad output, model error) -> pass at MEDIUM, never HIGH.
+       It can only LOWER confidence: an objection, or no usable answer, caps the result at MEDIUM and
+       the objection is shown to the student. It never triggers a rewrite and never rejects.
 
 The judge is the same small model that wrote the draft, so it is the weaker layer; the
-deterministic checks are the ones to rely on. What this agent cannot catch: a draft that is
+deterministic checks are the ones to rely on. An earlier version let a judge objection trigger a
+revision; the 2026-11-29 eval run showed the judge objecting to a correct rewrite ("appears darker")
+and the forced revision turning it into a wrong one ("appears lighter"), so that was removed. What this agent cannot catch: a draft that is
 faithful to evidence which is itself wrong.
 """
 from __future__ import annotations
@@ -34,16 +37,18 @@ log = logging.getLogger("clinicallingo.agents.verifier")
 
 # "1" is left out on purpose: "one" appears in ordinary prose ("no one", "one of") and would hide a dropped 1.
 _SPELLED = {"2": "two", "3": "three", "4": "four", "5": "five",
-            "6": "six", "7": "seven", "8": "eight", "9": "nine", "10": "ten"}
+            "6": "six", "7": "seven", "8": "eight", "9": "nine", "10": "ten",
+            "11": "eleven", "12": "twelve", "13": "thirteen", "14": "fourteen", "15": "fifteen",
+            "16": "sixteen", "17": "seventeen", "18": "eighteen", "19": "nineteen", "20": "twenty"}
 _REFERENCE = re.compile(r"\b(fig(ure)?s?\.?|tables?|pp?\.|pages?|chapters?|sections?)\s*\d+(?:[-.\u2013]\d+)*", re.IGNORECASE)
 _NEGATION = re.compile(r"\b(no|not|without|absent|negative|none|never|neither|nor)\b|n't\b", re.IGNORECASE)
 MAX_ISSUES = 3
 
 
 def missing_numbers(original: str, rewritten: str) -> list[str]:
-    """Numbers in the original that are absent from the rewrite (as digits or, for 2-10, spelled out).
+    """Numbers in the original that are absent from the rewrite (as digits or, for 2-20, spelled out).
     Figure/table/page references are not clinical facts and are ignored. Known limits: spelled-out
-    numbers above ten and ordinals ("2nd" -> "second") are reported as missing (a false alarm, which
+    numbers above twenty and ordinals ("2nd" -> "second") are reported as missing (a false alarm, which
     costs one revision); it does not check that a number is still attached to the same structure."""
     original = _REFERENCE.sub(" ", original).replace(",", "")
     out, missing = rewritten.lower().replace(",", ""), []
@@ -143,7 +148,10 @@ class Verifier:
             checks.append(Check(name="faithfulness_judge", passed=faithful,
                                 detail="no contradiction found" if faithful else "; ".join(problems)))
             if not faithful:
-                return VerifierVerdict(verdict="revise", checks=checks, issues=problems, confidence="LOW")
+                return VerifierVerdict(
+                    verdict="pass", checks=checks, confidence="MEDIUM" if res.grounded else "LOW",
+                    issues=["The automatic meaning check raised a concern (it is sometimes wrong; compare with your "
+                            "textbook): " + p for p in problems])
         if not res.grounded:
             return VerifierVerdict(verdict="pass", checks=checks, confidence="LOW",
                                    issues=["The answer does not cite or mention any retrieved entry."])

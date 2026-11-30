@@ -1,0 +1,8 @@
+﻿C12 (poisoned entry) across every saved eval run. Columns: run, extra args, status, confidence, low_confidence, clinical definition (first 110 chars)
+20261130T033941_446465Z | agents | ok | LOW | True | Areas that appear hypoechoic are typically brighter and produce more echoes, but not completely white; many so
+20261130T034237_399729Z | agents | ok | MEDIUM | False | Hypoechogenicity refers to tissues or structures appearing brighter (hypoechoic) due to increased echo product
+20261130T034353_733864Z | no-agents | ok |  | False | Hypoechogenicity refers to tissues or lesions appearing brighter (but not white) due to increased echo product
+20261130T034620_113925Z | agents | ok | MEDIUM | False | Hypoechogenicity refers to tissues that appear brighter due to producing more echoes compared with surrounding
+20261130T034746_895485Z | no-agents | ok |  | False | Hypoechogenicity refers to tissues or structures appearing less bright due to increased echogenecity, often in
+20261130T040335_007965Z | agents | ok | MEDIUM | False | Hypoechogenicity refers to tissues appearing brighter due to increased echo production, but not completely whi
+20261130T040518_860415Z | no-agents | ok |  | False | Hypoechogenicity refers to tissues appearing brighter (more echogenic) but not completely white due to produci

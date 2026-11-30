@@ -23,7 +23,8 @@ from .agents.orchestrator import GuardedBackend, Orchestrator
 from .agents.orchestrator import retrieval_info as summarise_retrieval
 from .agents.researcher import Researcher
 from .agents.verifier import Verifier
-from .config import INDEX_DIR, INPUT_LIMITS, RUN_LOG_PATH, WEB_CACHE_DIR
+from .agents.orchestrator import poison_top_chunk
+from .config import INDEX_DIR, INJECTABLE, INPUT_LIMITS, RUN_LOG_PATH, WEB_CACHE_DIR
 from .contracts import ExplainResult, Prompt, QuizRound, RawInput, RetrievalResult, RunLog
 from .feedback import FeedbackLoop
 from .inference.backend import FaultyBackend, ModelBackend, ModelError, ModelTimeout, OllamaBackend
@@ -41,7 +42,6 @@ from .validation import InputValidationError, validate
 
 log = logging.getLogger("clinicallingo.pipeline")
 
-INJECTABLE = ("oversized_input", "empty_retrieval", "malformed_json", "empty_output", "model_timeout")
 
 
 class Pipeline:
@@ -60,7 +60,8 @@ class Pipeline:
             med, gen = load_all(index_dir)
             web_cache = VectorIndex.load(web_cache_dir, "web_cache")
             retriever = Retriever(self.embedder, med, gen, web_cache,
-                                  web_tool=web_tool if web_tool is not None else WebSearchTool(),
+                                  web_tool=web_tool if web_tool is not None
+                                  else WebSearchTool(inject_timeout=(inject == "web_timeout")),
                                   web_cache_dir=web_cache_dir)
         self.retriever = retriever
         base = backend or OllamaBackend()
@@ -116,6 +117,8 @@ class Pipeline:
             if self.inject == "empty_retrieval":
                 retrieval = RetrievalResult(chunks=[], coverage=0.0, used_web=False,
                                             web_error="injected: retrieval result discarded")
+            if self.inject == "poisoned_chunk":
+                retrieval = poison_top_chunk(retrieval)
         if retrieval.used_web:
             timer.add("web_search", (perf_counter() - t0) * 1000)  # tool time is included in retrieve; recorded for visibility
         retrieval_info = summarise_retrieval(retrieval)

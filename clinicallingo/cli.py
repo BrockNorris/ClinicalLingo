@@ -16,7 +16,7 @@ import logging
 import sys
 
 from . import __version__
-from .config import GEN_MODEL, INDEX_DIR, MEDICAL_DICT_PATH, RUN_LOG_PATH, WEB_CACHE_DIR
+from .config import GEN_MODEL, INDEX_DIR, INJECTABLE, MEDICAL_DICT_PATH, RUN_LOG_PATH, WEB_CACHE_DIR
 from .output import render, render_quiz
 from .runlog import setup_logging
 
@@ -46,8 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--answer", action="append", default=None,
                    help="pre-supplied quiz answer (repeatable) for non-interactive runs")
     e.add_argument("--questions", type=int, default=2)
-    e.add_argument("--inject-failure", choices=["oversized_input", "empty_retrieval", "malformed_json",
-                                                "empty_output", "model_timeout"], default=None)
+    e.add_argument("--inject-failure", choices=list(INJECTABLE), default=None)
     _add_common(e)
 
     r = sub.add_parser("retrieve", help="show what the retriever returns, without calling the model")
@@ -63,8 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(d)
 
     f = sub.add_parser("failure-test", help="run the explain pipeline with an injected fault and report what caught it")
-    f.add_argument("--failure", choices=["oversized_input", "empty_retrieval", "malformed_json",
-                                         "empty_output", "model_timeout"], default="malformed_json")
+    f.add_argument("--failure", choices=list(INJECTABLE), default="malformed_json")
+    f.add_argument("--repeat", type=int, default=1, help="run the request N times in one process (shows a circuit breaker opening)")
     f.add_argument("--text", default="echogenic")
     f.add_argument("--mode", choices=["word", "sentence", "page"], default="word")
     _add_common(f)
@@ -186,10 +185,19 @@ def cmd_failure_test(args) -> int:
         "malformed_json": "Model -> Postprocess (lenient JSON parse + schema validation, one retry)",
         "empty_output": "Model -> Postprocess (empty string treated as parse failure)",
         "model_timeout": "Prompt Builder -> Model (timeout_s in the Prompt contract)",
+        "poisoned_chunk": "none by design: the Verifier checks the draft against the evidence, and the evidence is what was altered",
+        "web_timeout": "Researcher -> web tool (retry with backoff, then the web_tool circuit breaker)",
+        "degraded_handoff": "Researcher -> Explainer handoff (missing confidence = LOW) and the Verifier's term_match check",
     }
     print(f"=== failure test: {args.failure} ===")
-    pipe = Pipeline(backend=_backend(args), inject=args.failure, allow_web=False, agents=not args.no_agents)
-    result, retrieval, entry = pipe.explain(args.text, args.mode)
+    web = args.failure == "web_timeout"  # the only injection that needs the web tool switched on
+    pipe = Pipeline(backend=_backend(args), inject=args.failure, allow_web=web, agents=not args.no_agents)
+    for i in range(max(1, args.repeat)):
+        result, retrieval, entry = pipe.explain(args.text, args.mode, force_web=web)
+        if args.repeat > 1:
+            tools = [c for a in entry.agents if a["agent"] == "researcher" for c in a.get("tool_calls", [])]
+            print(f"run {i + 1}: status={entry.status} confidence={entry.confidence} "
+                  f"web_tool={[(c['ok'], c['note']) for c in tools]} total={entry.latency_ms.get('total', 0):.0f}ms")
     print(f"crashed            : no (pipeline returned normally)")
     print(f"status             : {entry.status}")
     print(f"error              : {entry.error}")
@@ -197,6 +205,9 @@ def cmd_failure_test(args) -> int:
     print(f"boundary that caught it: {boundary[args.failure]}")
     if result is not None:
         print(f"grounded/low_conf  : {result.grounded} / {result.low_confidence}")
+        print(f"confidence         : {entry.confidence}")
+        for a in entry.agents:
+            print(f"  {a['agent']:<10}: " + ", ".join(f"{k}={a[k]}" for k in ("step", "status", "verdict", "confidence", "issues", "reasons") if a.get(k) not in (None, [], "")))
         print("--- rendered output ---")
         print(render(result, retrieval))
     print("--- log line ---")

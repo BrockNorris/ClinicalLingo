@@ -1,0 +1,21 @@
+﻿> python cl.py failure-test --failure degraded_handoff --text hyperechoic
+20:38:05 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=1.00, web=False, cache_hit=False
+20:38:05 INFO    clinicallingo.agents.researcher: researcher: confidence=HIGH chunks=5 corrected_from=None tool_calls=0
+20:38:07 INFO    clinicallingo.runlog: run 01f6e9e01caf explain status=not_found total=2147ms stages=validate,research,draft,verify,output
+=== failure test: degraded_handoff ===
+crashed            : no (pipeline returned normally)
+status             : not_found
+error              : None
+stages that ran    : validate, research, draft, verify, output
+boundary that caught it: Researcher -> Explainer handoff (missing confidence = LOW) and the Verifier's term_match check
+grounded/low_conf  : False / True
+confidence         : LOW
+  researcher: 
+  explainer : step=draft, status=ok, confidence=HIGH
+  verifier  : verdict=reject, confidence=LOW, issues=['There is no dictionary entry for "hyperechoic" (closest entries: anechoic, isoechoic, echogenicity).']
+--- rendered output ---
+== hyperechoic == [NOT FOUND IN DICTIONARY]
+Tip: try --web to search allow-listed medical sites, or check the spelling.
+Retrieved: anechoic (0.51, medical_dictionary), isoechoic (0.45, medical_dictionary), echogenicity (0.40, medical_dictionary), anechoic focus (0.37, medical_dictionary)
+--- log line ---
+{"run_id":"01f6e9e01caf","ts":"2026-11-30T03:38:07+00:00","command":"explain","mode":"word","input_chars":11,"stages":["validate","research","draft","verify","output"],"latency_ms":{"validate":0.1,"research":80.0,"draft":2047.5,"verify":0.0,"output":0.0,"total":2147.1},"retrieval":{"k":4,"coverage":1.0,"top_score":0.508,"used_web":false,"web_cache_hit":false,"lexical_hits":["hyperechoic"],"indexes":["medical_dictionary"],"sources":["medical_dictionary","medical_dictionary","medical_dictionary","medical_dictionary"],"web_error":null},"model":{"backend":"ollama","model":"phi3:mini","family":"phi3","parameter_size":"3.8B","quantization":"Q4_0","retries":0,"revised":false,"prompt_tokens":617,"output_tokens":136,"eval_ms":1777.1,"load_ms":22.6,"total_ms":2022.0},"status":"not_found","grounded":false,"low_confidence":true,"output":{"rendered":"== hyperechoic == [NOT FOUND IN DICTIONARY]\nTip: try --web to search allow-listed medical sites, or check the spelling.\nRetrieved: anechoic (0.51, medical_dictionary), isoechoic (0.45, medical_dictionary), echogenicity (0.40, medical_dictionary), anechoic focus (0.37, medical_dictionary)","result":{"mode":"word","status":"not_found","card":{"term

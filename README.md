@@ -2,7 +2,9 @@
 
 A textbook-term translator for diagnostic medical sonography students. Type a word, a sentence, or a page from a textbook; get a plain-language definition card or rewrite that is grounded in a medical dictionary, with an optional comprehension quiz that adapts to how well you understood it.
 
-ECE 6540 (AI Architecture), Project Assignment 2 - first working prototype. Pipeline:
+ECE 6540 (AI Architecture). Project Assignment 3 turned the Project Assignment 2 pipeline into an agentic system: a Researcher, an Explainer and a Verifier under a plain-code orchestrator (see "How an answer is produced" below and `docs/pa3/`). **Grader quick start:** follow "With a normal Python install instead", then "Project Assignment 3: reproduce the results".
+
+The underlying pipeline from Project Assignment 2:
 
 ```
 Input -> Validation -> Retrieval (dictionary RAG + allow-listed web tool) -> Model Inference (Phi-3-mini, local)
@@ -69,9 +71,32 @@ bash run.sh explain "echogenic" --mode word
 pip install -r requirements.txt
 ollama pull phi3:mini && ollama pull all-minilm      # any Ollama, default host 127.0.0.1:11434
 python cl.py build-index                             # only needed after editing data/*.json
+python cl.py doctor                                  # should end with STATUS: READY
 python cl.py explain "echogenic" --mode word
+python cl.py ui                                      # chat window at http://127.0.0.1:8765/
 python -m pytest                                     # offline unit tests, no Ollama needed
 ```
+
+Needs Python 3.11 or newer and [Ollama](https://ollama.com) running (`ollama serve`, or the desktop app). No API keys or accounts are used. The first request after Ollama starts can time out while the model loads; run it again.
+
+### Project Assignment 3: reproduce the results
+
+```bash
+python cl.py explain "hypochoic" --mode word --json          # misspelling: corrected, MEDIUM, agent trace in the JSON
+python cl.py explain "The common bile duct measures 4 mm, which is within normal limits." --mode sentence
+
+# failure injections (docs/pa3/writeup.md section 6; saved transcripts in docs/pa3/evidence/)
+python cl.py failure-test --failure poisoned_chunk --text hypoechoic        # reasoning: evidence says the opposite
+python cl.py failure-test --failure web_timeout --text pneumoperitoneum --repeat 4   # transient: retry, then breaker opens
+python cl.py failure-test --failure degraded_handoff --text hyperechoic     # cascading: wrong evidence, no confidence
+
+# eval suite: 16 cases in eval/cases.jsonl, checks in eval/checks.py
+# needs the course's evalkit.py copied into eval/ (it is course material and is not part of this repository)
+python eval/run_eval.py                 # the agent system
+python eval/run_eval.py --no-agents     # single-pass baseline
+```
+
+The model is not deterministic, so individual cases can come out differently from the saved runs. `docs/pa3/PA3-writeup.pdf` is the architecture document, failure mode analysis, failure injection report and reflection; rebuild it with `python scripts/build_pa3.py`.
 
 ### Rebuilding the drive from scratch
 
@@ -98,7 +123,7 @@ Known limit: the judge is the same small model that writes the draft, so it miss
 | `--mode word|sentence|page` | Input limits 64 / 512 / 4000 characters; word mode accepts up to 3 words |
 | `--no-web` / `--web` | Never / always call the web tool (default: only in word mode when the dictionary match is weak) |
 | `--quiz`, `--answer A` | Run the feedback loop; `--answer` (repeatable) pre-supplies answers for non-interactive runs |
-| `--inject-failure X` | `oversized_input`, `empty_retrieval`, `malformed_json`, `empty_output`, `model_timeout` |
+| `--inject-failure X` | `oversized_input`, `empty_retrieval`, `malformed_json`, `empty_output`, `model_timeout`, `poisoned_chunk`, `web_timeout`, `degraded_handoff` |
 | `--json` | Print the full run-log entry instead of text |
 | `--no-agents` | Single-pass pipeline without the Researcher / Explainer / Verifier agents |
 | `--model TAG` | Use another Ollama model tag (default `phi3:mini`) |

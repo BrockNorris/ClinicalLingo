@@ -110,7 +110,7 @@ def extract_paragraphs(html: str) -> tuple[str, str]:
 class WebSearchTool:
     def __init__(self, allowed=ALLOWED_DOMAINS, max_results: int = WEB_MAX_RESULTS,
                  timeout_s: float = WEB_FETCH_TIMEOUT_S, searcher=None, fetcher=None,
-                 direct_probe: bool = True, budget_s: float = WEB_TOOL_BUDGET_S):
+                 direct_probe: bool = True, budget_s: float = WEB_TOOL_BUDGET_S, inject_timeout: bool = False):
         self.allowed = tuple(allowed)
         self.max_results = max_results
         self.timeout_s = timeout_s
@@ -118,10 +118,13 @@ class WebSearchTool:
         self._searcher = searcher or self._ddg_search  # injectable for tests
         self._fetcher = fetcher or self._http_fetch
         self.direct_probe = direct_probe
+        self.inject_timeout = inject_timeout  # failure injection: every search and fetch times out
         self._html_cache: dict[str, str] = {}
 
     # -- search ---------------------------------------------------------------------
     def _ddg_search(self, query: str, n: int) -> list[dict]:
+        if self.inject_timeout:
+            raise requests.Timeout("injected: search timed out")
         from ddgs import DDGS
         last_err: Exception | None = None
         for backend in _SEARCH_BACKENDS:
@@ -175,6 +178,8 @@ class WebSearchTool:
     # -- fetch -----------------------------------------------------------------------
     def _http_fetch(self, url: str) -> str:
         def get():
+            if self.inject_timeout:
+                raise requests.Timeout("injected: fetch timed out")
             resp = requests.get(url, headers={"User-Agent": _UA, "Accept": "text/html,application/xhtml+xml"},
                                 timeout=self.timeout_s)
             resp.raise_for_status()

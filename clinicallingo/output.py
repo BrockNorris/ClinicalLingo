@@ -32,6 +32,9 @@ def render(result: ExplainResult, retrieval: RetrievalResult | None = None) -> s
         if result.fallback_text:
             lines.append("Raw model output:")
             lines.append(result.fallback_text)
+    if result.confidence:  # agent path only; the notes themselves are in --json and in the chat window
+        notes = f" ({len(result.issues)} checker note{'s' if len(result.issues) != 1 else ''})" if result.issues else ""
+        lines.append(f"Confidence: {result.confidence}{notes}")
     if result.sources:
         lines.append("Sources: " + "; ".join(result.sources))
     if retrieval is not None and retrieval.chunks:

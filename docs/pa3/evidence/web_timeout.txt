@@ -1,0 +1,50 @@
+﻿> python cl.py failure-test --failure web_timeout --text pneumoperitoneum --repeat 4
+20:38:13 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=0.49, web=False, cache_hit=True
+20:38:13 WARNING clinicallingo.reliability: fetch radiopaedia.org failed (Timeout: injected: fetch timed out); retry 1/2 in 0.5s
+20:38:13 WARNING clinicallingo.reliability: fetch radiopaedia.org failed (Timeout: injected: fetch timed out); retry 2/2 in 1.2s
+20:38:15 INFO    clinicallingo.webtool: web tool: direct probe miss (Timeout)
+20:38:15 WARNING clinicallingo.retrieval: web tool: search 'pneumoperitoneum site:radiopaedia.org' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:medlineplus.gov' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:webmd.com' failed: Timeout: injected: search timed out; search 'pneumoperitoneum medical definition' failed: Timeout: injected: search timed out
+20:38:15 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=0.49, web=True, cache_hit=True
+20:38:15 INFO    clinicallingo.agents.researcher: researcher: confidence=LOW chunks=5 corrected_from=None tool_calls=1
+20:38:18 INFO    clinicallingo.runlog: run f50f7a0dc20b explain status=not_found total=7941ms stages=validate,research,web_search,draft,verify,output
+20:38:18 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=0.49, web=False, cache_hit=True
+20:38:18 WARNING clinicallingo.reliability: fetch radiopaedia.org failed (Timeout: injected: fetch timed out); retry 1/2 in 0.6s
+20:38:18 WARNING clinicallingo.reliability: fetch radiopaedia.org failed (Timeout: injected: fetch timed out); retry 2/2 in 1.0s
+20:38:19 INFO    clinicallingo.webtool: web tool: direct probe miss (Timeout)
+20:38:19 WARNING clinicallingo.retrieval: web tool: search 'pneumoperitoneum site:radiopaedia.org' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:medlineplus.gov' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:webmd.com' failed: Timeout: injected: search timed out; search 'pneumoperitoneum medical definition' failed: Timeout: injected: search timed out
+20:38:19 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=0.49, web=True, cache_hit=True
+20:38:19 INFO    clinicallingo.agents.researcher: researcher: confidence=LOW chunks=5 corrected_from=None tool_calls=1
+20:38:21 INFO    clinicallingo.runlog: run 97ef9661c2a0 explain status=not_found total=3422ms stages=validate,research,web_search,draft,verify,output
+20:38:21 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=0.49, web=False, cache_hit=True
+20:38:21 WARNING clinicallingo.reliability: fetch radiopaedia.org failed (Timeout: injected: fetch timed out); retry 1/2 in 0.5s
+20:38:22 WARNING clinicallingo.reliability: fetch radiopaedia.org failed (Timeout: injected: fetch timed out); retry 2/2 in 1.2s
+20:38:23 INFO    clinicallingo.webtool: web tool: direct probe miss (Timeout)
+20:38:23 WARNING clinicallingo.retrieval: web tool: search 'pneumoperitoneum site:radiopaedia.org' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:medlineplus.gov' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:webmd.com' failed: Timeout: injected: search timed out; search 'pneumoperitoneum medical definition' failed: Timeout: injected: search timed out
+20:38:23 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=0.49, web=True, cache_hit=True
+20:38:23 WARNING clinicallingo.reliability: circuit breaker 'web_tool' opened after 3 consecutive failures
+20:38:23 INFO    clinicallingo.agents.researcher: researcher: confidence=LOW chunks=5 corrected_from=None tool_calls=1
+20:38:25 INFO    clinicallingo.runlog: run 2d0d3a249c0d explain status=not_found total=3534ms stages=validate,research,web_search,draft,verify,output
+20:38:25 INFO    clinicallingo.retrieval: retrieval: 5 candidates -> 5 chunks, coverage=0.49, web=False, cache_hit=True
+20:38:25 INFO    clinicallingo.agents.researcher: researcher: confidence=LOW chunks=5 corrected_from=None tool_calls=1
+20:38:27 INFO    clinicallingo.runlog: run fda20c50bd71 explain status=not_found total=1957ms stages=validate,research,draft,verify,output
+=== failure test: web_timeout ===
+run 1: status=not_found confidence=LOW web_tool=[(False, "search 'pneumoperitoneum site:radiopaedia.org' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:medlineplus.gov' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:webmd.com' failed: Timeout: injected: search timed out; search 'pneumoperitoneum medical definition' failed: Timeout: injected: search timed out")] total=7941ms
+run 2: status=not_found confidence=LOW web_tool=[(False, "search 'pneumoperitoneum site:radiopaedia.org' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:medlineplus.gov' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:webmd.com' failed: Timeout: injected: search timed out; search 'pneumoperitoneum medical definition' failed: Timeout: injected: search timed out")] total=3422ms
+run 3: status=not_found confidence=LOW web_tool=[(False, "search 'pneumoperitoneum site:radiopaedia.org' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:medlineplus.gov' failed: Timeout: injected: search timed out; search 'pneumoperitoneum site:webmd.com' failed: Timeout: injected: search timed out; search 'pneumoperitoneum medical definition' failed: Timeout: injected: search timed out")] total=3534ms
+run 4: status=not_found confidence=LOW web_tool=[(False, 'skipped: circuit breaker open after repeated failures')] total=1957ms
+crashed            : no (pipeline returned normally)
+status             : not_found
+error              : None
+stages that ran    : validate, research, draft, verify, output
+boundary that caught it: Researcher -> web tool (retry with backoff, then the web_tool circuit breaker)
+grounded/low_conf  : False / True
+confidence         : LOW
+  researcher: confidence=LOW, reasons=['web lookup skipped because it has been failing', 'no entry for this exact term; only entries with a related meaning were found']
+  explainer : step=draft, status=ok, confidence=HIGH
+  verifier  : verdict=reject, confidence=LOW, issues=['There is no dictionary entry for "pneumoperitoneum" (closest entries: retroperitoneum, peritoneum, pneumobilia).']
+--- rendered output ---
+== pneumoperitoneum == [NOT FOUND IN DICTIONARY]
+Tip: try --web to search allow-listed medical sites, or check the spelling.
+Retrieved: retroperitoneum (0.49, medical_dictionary), peritoneum (0.42, medical_dictionary), pneumobilia (0.48, web_cache), ligamentum teres (0.36, medical_dictionary), duodenum (0.35, medical_dictionary)
+--- log line ---
+{"run_id":"fda20c50bd71","ts":"2026-11-30T03:38:27+00:00","command":"explain","mode":"word","input_chars":16,"stages":["validate","research","draft","verify","output"],"latency_ms":{"validate":0.1,"research":56.4,"draft":1899.0,"verify":0.0,"output":0.0,"total":1957.2},"retrieval":{"k":5,"coverage":0.494,"top_score":0.494,"used_web":false,"web_cache_hit":true,"lexical_hits":[],"indexes":["medical_dictionary","web_cache"],"sources":["medical_dictionary","medical_dictionary","https://radiopaedia.org/articles/pneumobilia","medical_dictionary","medical_dictionary"],"web_error":null},"model":{"backend":"ollama","model":"phi3:mini","family":"phi3","parameter_size":"3.8B","quantization":"Q4_0","retries":0,"revised":false,"prompt_tokens":746,"output_tokens":134,"eval_ms":1857.0,"load_ms":4.1,"total_ms":1885.0},"status":"not_found","grounded":false,"low_confidence":true,"output":{"rendered":"== pneumoperitoneum == [NOT FOUND IN DICTIONARY]\nTip: try --web to search allow-listed medical sites, or check the spelling.\nRetrieved: retroperitoneum (0.49, medical_dictionary), peritoneum (0.42, medical_dictionary), pneumobilia (0.48, web_cache), ligamentum teres (0.36, medical_dictionary), duodenu

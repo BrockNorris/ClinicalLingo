@@ -4,8 +4,9 @@
 
 Rules it enforces:
   - Final confidence is the LOWEST reported by any agent. A handoff with no confidence counts as LOW.
-  - At most one revision. If the second draft still fails, it is shown as LOW with the issues listed;
-    the loop never runs a third time.
+  - At most one revision, and only for a failed deterministic check. The revised draft replaces the
+    first only if it passes or fails fewer checks; otherwise the first draft is kept. Either way a draft
+    that still fails is shown as LOW with the issues listed. The loop never runs a third time.
   - A Verifier "reject" replaces the draft with a not-found result; the rejected text is not shown.
   - Every model call (via GuardedBackend) and any embedding failure feed one Ollama circuit breaker;
     while it is open, new requests fail fast instead of waiting on a server that is down.
@@ -14,6 +15,7 @@ Returns the same (ExplainResult, RetrievalResult, RunLog) tuple as the single-pa
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from ..config import INPUT_LIMITS
@@ -26,7 +28,7 @@ from ..retrieval.embedder import EmbedderError
 from ..runlog import StageTimer, new_run_id, now_iso, write_run
 from ..validation import InputValidationError, validate
 from .explainer import Explainer
-from .researcher import Researcher
+from .researcher import Researcher, is_entry_for
 from .verifier import Verifier
 
 log = logging.getLogger("clinicallingo.agents.orchestrator")
@@ -45,6 +47,43 @@ def retrieval_info(r: RetrievalResult) -> dict:
         "indexes": sorted({c.index_name for c in r.chunks}), "sources": [c.source for c in r.chunks],
         "web_error": r.web_error,
     }
+
+
+_OPPOSITES = [("darker", "brighter"), ("dark", "bright"), ("fewer", "more"), ("less", "more"), ("weakly", "strongly"),
+              ("decreased", "increased"), ("lower", "higher"), ("no internal echoes", "many internal echoes"),
+              ("black", "white"), ("absence", "presence"), ("smaller", "larger"), ("narrowing", "widening")]
+
+
+def poison_top_chunk(r: RetrievalResult) -> RetrievalResult:
+    """Failure injection: make the top evidence entry state the opposite (each word of a pair is swapped
+    for the other; if none occurs, a false sentence is appended). Source, score and term are untouched, so
+    nothing downstream can tell from the metadata that the entry was altered."""
+    if not r.chunks:
+        return r
+    text = r.chunks[0].text
+    swap = {a: b for a, b in _OPPOSITES} | {b: a for a, b in reversed(_OPPOSITES)}
+    words = sorted(swap, key=len, reverse=True)
+
+    def flip(m: re.Match) -> str:
+        new = swap[m.group(0).lower()]
+        return new.capitalize() if m.group(0)[0].isupper() else new
+    poisoned = re.sub(r"\b(" + "|".join(map(re.escape, words)) + r")\b", flip, text, flags=re.IGNORECASE)
+    if poisoned == text:
+        poisoned = text.rstrip(". ") + ". It always appears as the brightest structure in the image."
+    return r.model_copy(update={"chunks": [r.chunks[0].model_copy(update={"text": poisoned})] + list(r.chunks[1:])})
+
+
+def degrade_handoff(h: ResearchHandoff) -> ResearchHandoff:
+    """Failure injection: the Researcher loses the term's own entry, hands on only its neighbours, and
+    omits its confidence (as a buggy or truncated upstream agent would)."""
+    term = h.request.text
+    rest = [c for c in h.retrieval.chunks if not is_entry_for(c, term)
+            and not (c.index_name == "web_cache" and c.term.strip().lower() == term.strip().lower())]
+    best = max((c.score for c in rest if c.index_name == "medical_dictionary"), default=0.0)
+    return h.model_copy(update={
+        "retrieval": h.retrieval.model_copy(update={"chunks": rest, "coverage": max(0.0, min(1.0, best)),
+                                                    "lexical_hits": []}),
+        "confidence": None, "reasons": []})
 
 
 class GuardedBackend(ModelBackend):
@@ -130,6 +169,10 @@ class Orchestrator:
             research = research.model_copy(update={
                 "retrieval": RetrievalResult(web_error="injected: retrieval result discarded"),
                 "confidence": "LOW", "reasons": research.reasons + ["injected: retrieval result discarded"]})
+        if self.inject == "poisoned_chunk":
+            research = research.model_copy(update={"retrieval": poison_top_chunk(research.retrieval)})
+        if self.inject == "degraded_handoff":
+            research = degrade_handoff(research)
         agents.append({"agent": "researcher", "confidence": research.confidence, "reasons": research.reasons,
                        "corrected_from": research.corrected_from, "evidence": [c.term for c in research.retrieval.chunks],
                        "tool_calls": [c.model_dump() for c in research.tool_calls]})
@@ -144,10 +187,12 @@ class Orchestrator:
             second = self.explainer.run(research, timer, revision_notes=verdict.issues, stage="revise")
             self._log_draft(agents, second, "revise")
             if second.result.status == "ok":  # an unusable second draft does not replace a usable first one
-                revised = True
-                draft = second
-                verdict = self.verifier.check(research, draft, timer, stage="verify_revision")
-                self._log_verdict(agents, verdict)
+                v2 = self.verifier.check(research, second, timer, stage="verify_revision")
+                self._log_verdict(agents, v2)
+                if v2.verdict == "pass" or self._failures(v2) < self._failures(verdict):
+                    revised, draft, verdict = True, second, v2
+                else:
+                    agents[-1]["discarded"] = "revision did not fix the problem; first draft kept"
 
         result = self._final(research, draft, verdict)
         model = {"retries": draft.retries, "revised": revised, **draft.model_stats}
@@ -157,6 +202,11 @@ class Orchestrator:
             model["backend"] = self.backend.name
         error = result.message if result.status in ("model_timeout", "model_error") else None
         return finish(result, research.retrieval, result.status, research.request.char_count, error=error, model=model)
+
+    @staticmethod
+    def _failures(v: VerifierVerdict) -> int:
+        """How badly a draft failed: failed checks, counting each missing number separately."""
+        return sum((c.detail.count(",") + 1 if c.name == "numbers_kept" else 1) for c in v.checks if not c.passed)
 
     @staticmethod
     def _log_draft(agents: list[dict], d: DraftHandoff, step: str) -> None:

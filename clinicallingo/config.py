@@ -47,6 +47,14 @@ GEN_TIMEOUT_S = 120.0
 GEN_MAX_TOKENS = 400
 EMBED_TIMEOUT_S = 60.0
 
+# Failure injection (--inject-failure). The first five are hard failures from PA2; the last three are PA3:
+#   poisoned_chunk    reasoning/semantic  the top evidence entry is rewritten to say the opposite
+#   web_timeout       transient           every web search/fetch times out
+#   degraded_handoff  cascading           the Researcher hands on the neighbours of the term, not its entry,
+#                                         and omits its confidence
+INJECTABLE = ("oversized_input", "empty_retrieval", "malformed_json", "empty_output", "model_timeout",
+              "poisoned_chunk", "web_timeout", "degraded_handoff")
+
 # Agent contract
 USE_JSON_SCHEMA = True       # Explainer asks Ollama to constrain decoding to the card/rewrite schema
 SPELLING_CUTOFF = 0.88       # difflib ratio at or above which a dictionary term is offered as a spelling candidate.

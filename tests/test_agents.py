@@ -136,6 +136,16 @@ def test_number_still_missing_after_revision_is_shown_as_low_with_the_issue(embe
     result, _, entry = run(s, embedder, retriever, run_log, SENTENCE, "sentence")
     assert result.status == "ok" and result.confidence == "LOW" and result.low_confidence
     assert "numbers" in result.issues[0] and s.calls.count("rewrite") == 2  # exactly one revision, never a third draft
+    assert entry.model["revised"] is False and "discarded" in by_agent(entry, "verifier")[1]
+
+
+def test_revision_that_makes_it_worse_is_discarded(embedder, retriever, run_log):
+    worse = "The outer layer of the kidney is thin and looks darker (hypoechoic)."
+    two = "The renal cortex measures 4 mm and 9 mm and is hypoechoic."
+    s = Script(rewrite=lambda p: worse if "A checker found" in p.user else
+               "The renal cortex is 4 mm and about a centimetre and is darker (hypoechoic).")
+    result, _, entry = run(s, embedder, retriever, run_log, two, "sentence")
+    assert "4 mm" in result.rewrite.rewritten and result.confidence == "LOW" and "9" in result.issues[0]
 
 
 def test_lost_negation_triggers_revision(embedder, retriever, run_log):
@@ -145,11 +155,11 @@ def test_lost_negation_triggers_revision(embedder, retriever, run_log):
     assert "not" in result.rewrite.rewritten and by_agent(entry, "verifier")[0]["verdict"] == "revise"
 
 
-def test_judge_contradiction_triggers_revision_then_low_if_it_persists(embedder, retriever, run_log):
+def test_judge_objection_lowers_confidence_but_never_rewrites(embedder, retriever, run_log):
     s = Script(judge=["The card says brighter; the entry says darker."])
     result, _, entry = run(s, embedder, retriever, run_log, "hypoechoic")
-    assert result.confidence == "LOW" and "brighter" in result.issues[0]
-    assert s.calls == ["card", "judge", "card", "judge"]
+    assert result.status == "ok" and result.confidence == "MEDIUM" and "brighter" in result.issues[0]
+    assert s.calls == ["card", "judge"] and "revise" not in entry.stages  # the weak judge cannot change the text
 
 
 def test_unusable_judge_caps_confidence_at_medium(embedder, retriever, run_log):
@@ -162,8 +172,7 @@ def test_unusable_judge_caps_confidence_at_medium(embedder, retriever, run_log):
 def test_judge_no_without_reasons_is_still_a_no(embedder, retriever, run_log):
     s = Script(judge=json.dumps({"faithful": False, "problems": []}))
     result, _, entry = run(s, embedder, retriever, run_log, "hypoechoic")
-    assert result.confidence == "LOW" and result.low_confidence and "did not say where" in result.issues[0]
-    assert by_agent(entry, "verifier")[0]["verdict"] == "revise"
+    assert result.confidence == "MEDIUM" and "did not say where" in result.issues[0]  # never HIGH after a "no"
 
 
 def test_phrase_containing_an_entry_is_not_that_entry(embedder, retriever, run_log):
@@ -257,12 +266,73 @@ def test_no_agents_flag_keeps_the_single_pass_path(backend, embedder, retriever,
 
 def test_number_and_negation_helpers():
     assert missing_numbers("wall thicker than 3 mm and 4.5 cm", "more than three millimetres and 4.5 cm") == []
+    assert missing_numbers("11 cm long, 2 cm thick", "eleven centimetres long and two thick") == []
     assert missing_numbers("measures 4 mm", "is 14 mm") == ["4"] and missing_numbers("measures 4 mm", "0.4 mm") == ["4"]
     assert missing_numbers("measures 5 cm", "measures 5.2 cm") == ["5"] and missing_numbers("5 cm.", "It is 5.") == []
     assert missing_numbers("1 stone", "no one saw a stone") == ["1"] and missing_numbers("5,000 Hz", "5000 Hz") == []
     assert missing_numbers("See Figure 3-2 and p. 112: the duct is 6 mm.", "The duct is 6 mm.") == []
     assert negation_kept("No gallstones are seen.", "There aren't any gallstones.")
     assert not negation_kept("No gallstones are seen.", "Gallstones are seen.") and negation_kept("Stones seen.", "Stones.")
+
+
+# --- PA3 failure injections ---------------------------------------------------------------
+
+def test_inject_poisoned_chunk_passes_every_check(embedder, retriever, run_log):
+    # The poisoned entry says "brighter"; the canned Explainer repeats its evidence; the Verifier compares the
+    # draft with that same evidence and finds nothing wrong. Confident, wrong, and no control fires.
+    seen = {}
+
+    def card(prompt):
+        seen["prompt"] = prompt.user
+        said = "brighter" if "Brighter than the surrounding" in prompt.user else "darker"
+        return json.dumps({"term": "hypoechoic", "plain_definition": f"It looks {said} than nearby tissue (hypoechoic).",
+                           "clinical_definition": "x", "synonyms": [], "used_sources": ["[1]"]})
+    result, retrieval, entry = run(Script(card=card), embedder, retriever, run_log, "hypoechoic", inject="poisoned_chunk")
+    assert "Brighter than the surrounding tissue because it produces more echoes" in retrieval.chunks[0].text
+    assert "brighter" in result.card.plain_definition and result.status == "ok" and result.confidence == "HIGH"
+    assert by_agent(entry, "verifier")[0]["verdict"] == "pass" and entry.injected_failure == "poisoned_chunk"
+    assert retrieval.chunks[0].source == "seed:test" and retrieval.chunks[0].score == 1.0  # metadata untouched
+
+
+def test_inject_degraded_handoff_is_stopped_by_the_verifier(embedder, retriever, run_log):
+    s = Script()
+    result, retrieval, entry = run(s, embedder, retriever, run_log, "echogenic", inject="degraded_handoff")
+    r = by_agent(entry, "researcher")[0]
+    assert r["confidence"] is None and "echogenic" not in r["evidence"]
+    # In this five-entry test dictionary nothing else is near "echogenic", so the Explainer has no evidence and
+    # reports not_found itself. With the real dictionary neighbours remain and the Verifier's term_match rejects
+    # (test_verifier_rejects_a_draft_built_on_a_similar_entry covers that path).
+    assert result.status == "not_found" and result.confidence == "LOW" and result.low_confidence
+
+
+def test_degraded_handoff_without_confidence_is_low_even_if_the_draft_passes():
+    from clinicallingo.agents.orchestrator import Orchestrator
+    from clinicallingo.contracts import (DefinitionCard, DraftHandoff, ExplainResult, ResearchHandoff, RetrievalResult,
+                                         ValidatedRequest, VerifierVerdict)
+    research = ResearchHandoff(request=ValidatedRequest(text="x", mode="word", char_count=1), retrieval=RetrievalResult())
+    draft = DraftHandoff(confidence="HIGH", result=ExplainResult(
+        mode="word", status="ok", grounded=True, low_confidence=False,
+        card=DefinitionCard(term="x", plain_definition="p", clinical_definition="c")))
+    final = Orchestrator._final(research, draft, VerifierVerdict(verdict="pass", confidence="HIGH"))
+    assert final.confidence == "LOW" and final.low_confidence
+
+
+def test_inject_web_timeout_retries_then_opens_the_breaker(backend, embedder, indexes, run_log, tmp_path, monkeypatch):
+    from clinicallingo import reliability
+    from clinicallingo.tools.web_search import WebSearchTool
+    waits = []
+    monkeypatch.setattr(reliability.time, "sleep", waits.append)
+    med, gen = indexes
+    tool = WebSearchTool(inject_timeout=True)
+    r = Retriever(embedder, med, gen, VectorIndex("web_cache"), web_tool=tool, web_cache_dir=tmp_path / "wc")
+    pipe = Pipeline(backend=backend, embedder=embedder, retriever=r, run_log_path=run_log, inject="web_timeout")
+    outcomes = []
+    for i in range(4):
+        result, _, entry = pipe.explain("zzqxv", "word")
+        outcomes.append((result.confidence, by_agent(entry, "researcher")[0]["tool_calls"][0]["note"][:20]))
+    assert len(waits) == 6  # the direct probe is retried twice with backoff in each of the three real attempts
+    assert [c for c, _ in outcomes] == ["LOW"] * 4 and outcomes[3][1].startswith("skipped: circuit")
+    assert breaker("web_tool").state == "open"
 
 
 # --- quiz text is checked too -------------------------------------------------------------

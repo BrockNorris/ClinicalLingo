@@ -14,3 +14,10 @@ __pycache__/
 Thumbs.db
 .DS_Store
 ._*
+
+# eval runs (generated)
+eval/runs/
+eval/eval.local.json
+
+# the course's evaluation runner: course material, kept local, not published
+eval/evalkit.py

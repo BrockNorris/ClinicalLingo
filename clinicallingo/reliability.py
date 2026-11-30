@@ -42,7 +42,7 @@ def is_transient(exc: BaseException) -> bool:
 
 def retry(fn: Callable[[], T], attempts: int = RETRY_ATTEMPTS, base_s: float = RETRY_BASE_S,
           transient: Callable[[BaseException], bool] = is_transient,
-          sleep: Callable[[float], None] = time.sleep, what: str = "call") -> T:
+          sleep: Callable[[float], None] | None = None, what: str = "call") -> T:
     for i in range(attempts):
         try:
             return fn()
@@ -51,7 +51,7 @@ def retry(fn: Callable[[], T], attempts: int = RETRY_ATTEMPTS, base_s: float = R
                 raise
             wait = base_s * (2 ** i) * (1 + random.random() * 0.25)
             log.warning("%s failed (%s: %s); retry %d/%d in %.1fs", what, type(e).__name__, e, i + 1, attempts - 1, wait)
-            sleep(wait)
+            (sleep or time.sleep)(wait)
     raise AssertionError("unreachable")
 
 
