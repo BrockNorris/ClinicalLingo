@@ -25,6 +25,12 @@ def test_explain_word_end_to_end(backend, embedder, retriever, run_log):
     assert len(rows) == 1 and rows[0]["run_id"] == entry.run_id and rows[0]["status"] == "ok"
 
 
+def test_on_stage_callback_sees_each_stage_start(backend, embedder, retriever, run_log):
+    seen = []
+    make_pipeline(backend, embedder, retriever, run_log).explain("echogenic", "word", on_stage=seen.append)
+    assert seen == ["validate", "retrieve", "build_prompt", "infer", "postprocess", "output"]
+
+
 def test_explain_sentence_end_to_end(backend, embedder, retriever, run_log):
     pipe = make_pipeline(backend, embedder, retriever, run_log)
     result, retrieval, entry = pipe.explain("The renal cortex is hypoechoic.", "sentence")

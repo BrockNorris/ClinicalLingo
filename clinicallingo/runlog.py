@@ -37,13 +37,19 @@ def now_iso() -> str:
 class StageTimer:
     """Records stage order and per-stage latency in milliseconds."""
 
-    def __init__(self):
+    def __init__(self, on_stage=None):
         self.stages: list[str] = []
         self.latency_ms: dict[str, float] = {}
         self._t0 = perf_counter()
+        self._on_stage = on_stage  # optional callback(name) fired when a stage starts (UI progress)
 
     @contextmanager
     def stage(self, name: str):
+        if self._on_stage is not None:
+            try:
+                self._on_stage(name)
+            except Exception:  # a progress listener must never break a run
+                pass
         start = perf_counter()
         try:
             yield

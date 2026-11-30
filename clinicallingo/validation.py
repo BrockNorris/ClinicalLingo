@@ -44,6 +44,18 @@ def _clean(text: str, keep_newlines: bool) -> str:
     return s.strip()
 
 
+def infer_mode(text: str) -> str:
+    """Pick a mode from the text's size, for callers (the chat UI) that do not ask the user:
+    up to 3 words within the word limit -> word; within the sentence limit -> sentence; else page.
+    The result still goes through validate(), which stays the only gate."""
+    cleaned = _clean(text if isinstance(text, str) else "", keep_newlines=False)
+    if len(cleaned.split()) <= 3 and len(cleaned) <= INPUT_LIMITS["word"]:
+        return "word"
+    if len(cleaned) <= INPUT_LIMITS["sentence"]:
+        return "sentence"
+    return "page"
+
+
 def validate(raw: RawInput) -> ValidatedRequest:
     mode = (raw.mode or "").strip().lower()
     if mode not in INPUT_LIMITS:
@@ -66,7 +78,7 @@ def validate(raw: RawInput) -> ValidatedRequest:
 
     if mode == "word" and len(text.split()) > 3:
         raise InputValidationError(
-            "word mode expects a single term (up to 3 words); use --mode sentence for longer text"
+            "word mode expects a single term (up to 3 words); use sentence mode for longer text"
         )
 
     return ValidatedRequest(text=text, mode=mode, char_count=len(text))

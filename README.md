@@ -45,6 +45,15 @@ The project is designed to live on a flash drive next to its portable runtimes, 
 
 `run` is `run.cmd` at the drive root (`.\run` in PowerShell); it calls the portable Python on `ClinicalLingo\cl.py`.
 
+### Chat window
+
+```powershell
+.\run ui                 # starts a local server and opens a phone-size chat window (Ctrl+C to stop)
+.\run ui --no-open       # server only; open the printed http://127.0.0.1:8765/ address yourself
+```
+
+Type a term, a sentence, or a passage; the mode is picked from the length and can be overridden under the text box. Each answer has a "Quiz me" button and a Details section with the run id, stage timings, and what was retrieved. The server listens on `127.0.0.1` only and uses nothing beyond the Python standard library. On Windows the window is Microsoft Edge in app mode; elsewhere the default browser opens. The first answer after starting Ollama can time out while the model loads from the drive; ask again.
+
 ### Linux (one-time setup, then the same commands)
 
 ```bash
@@ -97,6 +106,9 @@ clinicallingo/
   postprocess.py           lenient JSON parse -> DefinitionCard | Rewrite, grounding check
   feedback.py              quiz generation, cosine-similarity scoring, adaptive follow-up
   output.py                terminal rendering
+  server.py                local HTTP server for the chat window (JSON API + page)
+  web/index.html           the chat page (self-contained, no external files)
+  health.py                readiness check shared by doctor and the server
   runlog.py                stage timers + logs/runs.jsonl
 data/
   medical_dictionary.json  248 seed entries (student-curated; stub for a licensed dictionary)

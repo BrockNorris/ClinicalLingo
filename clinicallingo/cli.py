@@ -16,8 +16,7 @@ import logging
 import sys
 
 from . import __version__
-from .config import (EMBED_MODEL, GEN_MODEL, INDEX_DIR, MEDICAL_DICT_PATH, RUN_LOG_PATH, WEB_CACHE_DIR,
-                     ollama_base_url)
+from .config import GEN_MODEL, INDEX_DIR, MEDICAL_DICT_PATH, RUN_LOG_PATH, WEB_CACHE_DIR
 from .output import render, render_quiz
 from .runlog import setup_logging
 
@@ -71,6 +70,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("logs", help="print the last N run-log entries")
     s.add_argument("-n", type=int, default=5)
     _add_common(s)
+
+    u = sub.add_parser("ui", help="start the local chat UI (phone-size window)")
+    u.add_argument("--port", type=int, default=None, help="port to listen on (default 8765, or the next free one)")
+    u.add_argument("--no-open", action="store_true", help="start the server without opening a window")
+    _add_common(u)
     return p
 
 
@@ -149,27 +153,20 @@ def cmd_build_index(args) -> int:
 
 
 def cmd_doctor(args) -> int:
-    import requests
+    from .health import check
     from .inference.backend import OllamaBackend
-    ok = True
-    url = ollama_base_url()
-    print(f"Ollama URL      : {url}")
-    try:
-        tags = requests.get(f"{url}/api/tags", timeout=5).json().get("models", [])
-        names = [m["name"] for m in tags]
-        print(f"Ollama reachable: yes ({len(names)} models)")
-        for want in (args.model or GEN_MODEL, EMBED_MODEL):
-            have = any(n == want or n.startswith(want + ":") or n.split(":")[0] == want for n in names)
+    h = check(args.model)
+    ok = h["ready"]
+    print(f"Ollama URL      : {h['ollama_url']}")
+    if h["ollama_ok"]:
+        print(f"Ollama reachable: yes ({h['n_models']} models)")
+        for want, have in h["models"].items():
             print(f"  model {want:<22}: {'ok' if have else 'MISSING -> ollama pull ' + want}")
-            ok &= have
-    except Exception as e:
-        print(f"Ollama reachable: NO ({e}) -> run start-ollama.cmd / start-ollama.sh")
-        ok = False
-    print(f"Dictionary      : {'ok' if MEDICAL_DICT_PATH.exists() else 'MISSING'} ({MEDICAL_DICT_PATH})")
-    built = (INDEX_DIR / "medical_dictionary" / "vectors.npy").exists()
-    print(f"Index           : {'ok' if built else 'not built -> clinicallingo build-index'} ({INDEX_DIR})")
-    ok &= built
-    print(f"Web cache       : {'present' if (WEB_CACHE_DIR / 'entries.json').exists() else 'empty'} ({WEB_CACHE_DIR})")
+    else:
+        print(f"Ollama reachable: NO ({h['ollama_error']}) -> run start-ollama.cmd / start-ollama.sh")
+    print(f"Dictionary      : {'ok' if h['dictionary'] else 'MISSING'} ({MEDICAL_DICT_PATH})")
+    print(f"Index           : {'ok' if h['index'] else 'not built -> clinicallingo build-index'} ({INDEX_DIR})")
+    print(f"Web cache       : {'present' if h['web_cache'] else 'empty'} ({WEB_CACHE_DIR})")
     print(f"Run log         : {RUN_LOG_PATH}")
     if ok:
         info = OllamaBackend(model=args.model or GEN_MODEL).info()
@@ -215,11 +212,17 @@ def cmd_logs(args) -> int:
     return 0
 
 
+def cmd_ui(args) -> int:
+    from .server import DEFAULT_PORT, serve
+    return serve(port=DEFAULT_PORT if args.port is None else args.port, model=args.model,
+                 open_window=not args.no_open)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     setup_logging(getattr(args, "verbose", False))
     handlers = {"explain": cmd_explain, "retrieve": cmd_retrieve, "build-index": cmd_build_index,
-                "doctor": cmd_doctor, "failure-test": cmd_failure_test, "logs": cmd_logs}
+                "doctor": cmd_doctor, "failure-test": cmd_failure_test, "logs": cmd_logs, "ui": cmd_ui}
     try:
         return handlers[args.cmd](args)
     except FileNotFoundError as e:

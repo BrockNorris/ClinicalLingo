@@ -62,9 +62,12 @@ class Pipeline:
         self.feedback = FeedbackLoop(self.backend, self.embedder)
 
     # -- explain -------------------------------------------------------------------------
-    def explain(self, text: str, mode: str, force_web: bool = False
-                ) -> tuple[ExplainResult | None, RetrievalResult | None, RunLog]:
-        run_id, timer = new_run_id(), StageTimer()
+    def explain(self, text: str, mode: str, force_web: bool = False, allow_web: bool | None = None,
+                on_stage=None) -> tuple[ExplainResult | None, RetrievalResult | None, RunLog]:
+        """allow_web overrides the pipeline default for this call; on_stage(name) is called as each
+        stage starts (used by the UI server to report progress)."""
+        run_id, timer = new_run_id(), StageTimer(on_stage)
+        allow_web = self.allow_web if allow_web is None else allow_web
         model_info = {"backend": self.backend.name, "retries": 0}
         retrieval_info: dict = {}
         result: ExplainResult | None = None
@@ -90,7 +93,7 @@ class Pipeline:
         # 2. retrieval (+ tool call inside)
         with timer.stage("retrieve"):
             t0 = perf_counter()
-            retrieval = self.retriever.retrieve(req, allow_web=self.allow_web, force_web=force_web)
+            retrieval = self.retriever.retrieve(req, allow_web=allow_web, force_web=force_web)
             if self.inject == "empty_retrieval":
                 retrieval = RetrievalResult(chunks=[], coverage=0.0, used_web=False,
                                             web_error="injected: retrieval result discarded")

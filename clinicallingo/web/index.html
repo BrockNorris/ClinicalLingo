@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ClinicalLingo</title>
+<style>
+  /* One theme: white background, black text, light green accents (no dark mode). */
+  :root {
+    color-scheme: light;
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f6f9f6; --line: #d9ded9;
+    --text: #000000; --muted: #555555;
+    --accent: #a8e0b5; --accent-text: #000000; --accent-strong: #4fae6b; --link: #1d6b3a;
+    --user: #c8edd0; --user-text: #000000;
+    --ok: #1d6b3a; --ok-bg: #dff3e4; --warn: #8a5a00; --warn-bg: #fff1d6;
+    --bad: #a3262b; --bad-bg: #fde7e8; --info: #444444; --info-bg: #ececec;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .phone {
+    width: 390px; height: min(844px, 100vh); background: var(--surface);
+    display: flex; flex-direction: column; overflow: hidden;
+    border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 12px 40px rgba(0,0,0,.18);
+  }
+  @media (max-width: 430px), (max-height: 700px) {
+    .phone { width: 100vw; height: 100vh; border: 0; border-radius: 0; box-shadow: none; }
+  }
+  header {
+    display: flex; align-items: center; gap: 8px; padding: 12px 16px;
+    border-bottom: 1px solid var(--line); font-weight: 600;
+  }
+  header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-left: auto; }
+  header .dot.ready { background: var(--ok); }
+  header .dot.down { background: var(--bad); }
+  header .state { font-size: 12px; font-weight: 400; color: var(--muted); }
+  #banner { margin: 8px 12px 0; padding: 8px 10px; border-radius: 10px; font-size: 13px;
+            background: var(--warn-bg); color: var(--warn); }
+  #thread { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .empty #thread { display: none; }
+  #welcome { display: none; padding: 0 24px 14px; text-align: center; }
+  .empty #welcome { display: block; }
+  #welcome h1 { font-size: 22px; margin: 0 0 6px; }
+  #welcome p { margin: 0; color: var(--muted); }
+  .empty .stage-area { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .stage-area { display: flex; flex-direction: column; }
+
+  .msg { max-width: 92%; padding: 9px 12px; border-radius: 16px; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: var(--user); color: var(--user-text); border-bottom-right-radius: 5px; }
+  .msg.bot { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line);
+             border-bottom-left-radius: 5px; white-space: normal; width: 92%; }
+  .msg.note { align-self: center; background: none; color: var(--muted); font-size: 13px; text-align: center; padding: 2px 8px; }
+  .msg h2 { font-size: 16px; margin: 0 0 6px; }
+  .msg .label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 8px 0 2px; }
+  .msg p { margin: 0; white-space: pre-wrap; }
+  .msg ul { margin: 2px 0 0; padding-left: 18px; }
+  .msg a { color: var(--link); }
+  .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .badge.info { background: var(--info-bg); color: var(--info); }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  button.chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+                border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+  button.chip:disabled { opacity: .5; cursor: default; }
+  details { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  details summary { cursor: pointer; }
+  details pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Consolas, monospace; }
+  .waiting { color: var(--muted); font-size: 14px; }
+
+  form { padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .empty form { border-top: 0; }
+  .box { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 12px;
+         border: 1px solid var(--line); border-radius: 22px; background: var(--surface-2); }
+  .box:focus-within { border-color: var(--accent-strong); }
+  textarea { flex: 1; resize: none; border: 0; outline: 0; background: none; color: inherit; font: inherit;
+             max-height: 140px; min-height: 22px; padding: 4px 0; }
+  .empty textarea { min-height: 66px; }
+  #send { width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer; flex: none;
+          background: var(--accent); color: var(--accent-text); font-size: 18px; line-height: 1; }
+  #send:disabled { opacity: .4; cursor: default; }
+  .meta { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .meta select { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line);
+                 border-radius: 999px; padding: 2px 6px; }
+  .meta .over { color: var(--bad); }
+  .meta .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<div class="phone empty" id="phone">
+  <header>
+    <span>ClinicalLingo</span>
+    <span class="dot" id="dot"></span><span class="state" id="state">checking</span>
+  </header>
+  <div id="banner" hidden></div>
+  <main id="thread" aria-live="polite"></main>
+  <div class="stage-area">
+    <div id="welcome">
+      <h1>What are you reading?</h1>
+      <p>Type a term, a sentence, or a passage from your textbook.</p>
+    </div>
+    <form id="form" autocomplete="off">
+      <div class="box">
+        <textarea id="input" rows="1" placeholder="e.g. hypoechoic" aria-label="Text to explain"></textarea>
+        <button id="send" type="submit" aria-label="Send" disabled>&#8593;</button>
+      </div>
+      <div class="meta">
+        <label for="mode">Mode</label>
+        <select id="mode">
+          <option value="auto">Auto</option>
+          <option value="word">Word</option>
+          <option value="sentence">Sentence</option>
+          <option value="page">Page</option>
+        </select>
+        <span id="hint"></span>
+        <span class="spacer"></span>
+        <label for="web">Web</label>
+        <select id="web">
+          <option value="auto">Auto</option>
+          <option value="never">Off</option>
+          <option value="always">Always</option>
+        </select>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+"use strict";
+// Everything from the model or the web is untrusted: it is only ever placed with textContent.
+const LIMITS = { word: 64, sentence: 512, page: 4000 };
+const STAGE_TEXT = {
+  queued: "Waiting for the model", validate: "Checking the input", retrieve: "Looking it up",
+  build_prompt: "Writing the explanation", infer: "Writing the explanation",
+  postprocess: "Checking the answer", infer_retry: "Trying once more",
+  postprocess_retry: "Checking the answer", output: "Finishing"
+};
+const $ = (id) => document.getElementById(id);
+const phone = $("phone"), thread = $("thread"), input = $("input"), send = $("send"),
+      modeSel = $("mode"), webSel = $("web"), hint = $("hint");
+let busy = false, quiz = null, ready = false;
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = text;
+  return n;
+}
+function add(node) { thread.appendChild(node); thread.scrollTop = thread.scrollHeight; return node; }
+function userMsg(text) { return add(el("div", "msg user", text)); }
+function note(text) { return add(el("div", "msg note", text)); }
+
+function inferMode(text) {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.split(" ").filter(Boolean).length <= 3 && t.length <= LIMITS.word) return "word";
+  return t.length <= LIMITS.sentence ? "sentence" : "page";
+}
+function refreshHint() {
+  const text = input.value;
+  send.disabled = busy || !text.trim();
+  if (quiz) { hint.textContent = "Answering the quiz"; hint.className = ""; return; }
+  const mode = modeSel.value === "auto" ? inferMode(text) : modeSel.value;
+  const n = text.trim().length;
+  hint.textContent = (modeSel.value === "auto" ? mode + " · " : "") + n + "/" + LIMITS[mode];
+  hint.className = n > LIMITS[mode] ? "over" : "";
+  if (n > LIMITS[mode]) send.disabled = true;
+}
+function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px"; }
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({ error: "bad response from the server" }));
+  if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+
+// ---- health ----------------------------------------------------------------------------
+async function checkHealth() {
+  let h = null;
+  try { h = await api("/api/health"); } catch (e) { /* server gone */ }
+  const banner = $("banner"), dot = $("dot"), state = $("state");
+  ready = !!(h && h.ready);
+  dot.className = "dot " + (ready ? "ready" : "down");
+  state.textContent = ready ? "ready" : "not ready";
+  let msg = "";
+  if (!h) msg = "The ClinicalLingo server is not answering. Start it again with: .\\run ui";
+  else if (!h.ollama_ok) msg = "Ollama is not running. Start start-ollama and leave its window open.";
+  else if (!h.index) msg = "The dictionary index is not built. Run: .\\run build-index";
+  else {
+    const missing = Object.keys(h.models).filter((m) => !h.models[m]);
+    if (missing.length) msg = "Missing model: " + missing.join(", ");
+  }
+  banner.hidden = !msg; banner.textContent = msg;
+  setTimeout(checkHealth, ready ? 30000 : 5000);
+}
+
+// ---- rendering -------------------------------------------------------------------------
+function section(parent, label, text) {
+  if (!text) return;
+  parent.appendChild(el("div", "label", label));
+  parent.appendChild(el("p", null, text));
+}
+function sourceNode(src) {
+  const li = el("li");
+  let url = null;
+  try { const u = new URL(src); if (u.protocol === "https:" || u.protocol === "http:") url = u; } catch (e) { /* not a URL */ }
+  if (url) {
+    const a = el("a", null, url.hostname + url.pathname);
+    a.href = url.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+    li.appendChild(a);
+  } else li.textContent = src;
+  return li;
+}
+function badgeFor(d) {
+  const r = d.result || {};
+  if (d.status === "ok" && !r.low_confidence) return ["ok", "Grounded in the dictionary"];
+  if (d.status === "ok") return ["warn", "Low confidence"];
+  if (d.status === "not_found") return ["info", "Not in the dictionary"];
+  return ["bad", "Could not answer"];
+}
+function detailsNode(d) {
+  const det = el("details"); det.appendChild(el("summary", null, "Details"));
+  const lines = [];
+  if (d.run_id) lines.push("run " + d.run_id);
+  lines.push("mode " + d.mode + (d.mode_source === "auto" ? " (auto)" : "") + "   status " + d.status);
+  const lat = d.latency_ms || {};
+  if (lat.total !== undefined) lines.push("total " + (lat.total / 1000).toFixed(1) + " s");
+  (d.stages || []).forEach((s) => lines.push("  " + s + "  " + Math.round(lat[s] || 0) + " ms"));
+  const rt = d.retrieval;
+  if (rt) {
+    lines.push("retrieved (coverage " + rt.coverage.toFixed(2) + (rt.used_web ? ", web tool called" : "") +
+               (rt.web_cache_hit ? ", web cache hit" : "") + ")");
+    rt.chunks.forEach((c) => lines.push("  " + c.score.toFixed(2) + "  " + c.term + "  [" + c.index_name + "]"));
+    if (rt.web_error) lines.push("web: " + rt.web_error);
+  }
+  const r = d.result || {};
+  if (r.message) lines.push("note: " + r.message);
+  if (r.fallback_text) lines.push("raw model output:\n" + r.fallback_text);
+  det.appendChild(el("pre", null, lines.join("\n")));
+  return det;
+}
+function renderAnswer(box, d) {
+  box.textContent = ""; box.classList.remove("waiting");
+  if (d.status === "rejected_input") { box.className = "msg note"; box.textContent = "Not sent: " + d.reason; return; }
+  const [cls, label] = badgeFor(d);
+  box.appendChild(el("span", "badge " + cls, label));
+  const r = d.result || {};
+  if (d.status === "ok" && r.card) {
+    box.appendChild(el("h2", null, r.card.term));
+    section(box, "In plain words", r.card.plain_definition);
+    section(box, "Clinical meaning", r.card.clinical_definition);
+    if (r.card.synonyms && r.card.synonyms.length) section(box, "Also called", r.card.synonyms.join(", "));
+  } else if (d.status === "ok" && r.rewrite) {
+    section(box, "In plain words", r.rewrite.rewritten);
+    if (r.rewrite.key_terms && r.rewrite.key_terms.length) {
+      box.appendChild(el("div", "label", "Key terms"));
+      const ul = el("ul");
+      r.rewrite.key_terms.forEach((k) => {
+        const li = el("li"); li.appendChild(el("strong", null, k.term)); li.appendChild(document.createTextNode(": " + k.plain_meaning));
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+  } else if (d.status === "not_found") {
+    box.appendChild(el("p", null, "I could not find this in the dictionary. Check the spelling, or set Web to Always and ask again."));
+    const guess = r.card && r.card.clinical_definition;
+    if (guess) section(box, "Unverified guess from the model", guess.replace(/^UNVERIFIED:\s*/i, ""));
+  } else {
+    box.appendChild(el("p", null, d.status === "error"
+      ? "Something went wrong before an answer could be written."
+      : d.status === "model_timeout"
+      ? "The model took too long. Right after Ollama starts it is still loading from the drive; ask again in a minute."
+      : "The model did not produce a usable answer (" + d.status + ")."));
+    if (d.reason) section(box, "Reason", d.reason);
+  }
+  if (r.sources && r.sources.length) {
+    box.appendChild(el("div", "label", "Sources"));
+    const ul = el("ul"); r.sources.forEach((s) => ul.appendChild(sourceNode(s))); box.appendChild(ul);
+  }
+  if (d.can_quiz) {
+    const actions = el("div", "actions"), b = el("button", "chip", "Quiz me");
+    b.type = "button"; b.addEventListener("click", () => startQuiz(d.run_id, b));
+    actions.appendChild(b); box.appendChild(actions);
+  }
+  box.appendChild(detailsNode(d));
+}
+
+// ---- explain ---------------------------------------------------------------------------
+function setBusy(v) { busy = v; input.disabled = v; refreshHint(); if (!v) input.focus(); }
+function waitingBox() {
+  const box = add(el("div", "msg bot waiting", "Starting"));
+  const t0 = Date.now(); let stage = "queued";
+  const tick = () => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    box.textContent = (STAGE_TEXT[stage] || "Working") + "… " + s + " s" +
+      (s >= 15 ? "\nThe first answer after Ollama starts can take 1–3 minutes." : "");
+  };
+  const timer = setInterval(tick, 500);
+  return { box, stop: () => clearInterval(timer), setStage: (s) => { if (s) stage = s; } };
+}
+async function explain(text) {
+  userMsg(text);
+  const reqId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+  const w = waitingBox();
+  const poll = setInterval(async () => {
+    try { w.setStage((await api("/api/progress?req_id=" + encodeURIComponent(reqId))).stage); } catch (e) { /* ignore */ }
+  }, 700);
+  setBusy(true);
+  try {
+    const d = await api("/api/explain", { text, mode: modeSel.value, web: webSel.value, req_id: reqId });
+    renderAnswer(w.box, d);
+  } catch (e) {
+    renderAnswer(w.box, { status: "error", mode: modeSel.value, reason: e.message });
+  } finally {
+    clearInterval(poll); w.stop(); setBusy(false); thread.scrollTop = thread.scrollHeight;
+  }
+}
+
+// ---- quiz ------------------------------------------------------------------------------
+function askQuestion() {
+  const box = add(el("div", "msg bot"));
+  box.appendChild(el("div", "label", "Question " + (quiz.index + 1) + " of " + quiz.questions.length));
+  box.appendChild(el("p", null, quiz.questions[quiz.index]));
+  const actions = el("div", "actions"), b = el("button", "chip", "Stop the quiz");
+  b.type = "button"; b.addEventListener("click", () => { b.disabled = true; endQuiz("Quiz stopped."); });
+  actions.appendChild(b); box.appendChild(actions);
+  quiz.stopButton = b;
+  input.placeholder = "Your answer, in your own words"; refreshHint(); input.focus();
+}
+function endQuiz(text) {
+  quiz = null; input.placeholder = "e.g. hypoechoic"; if (text) note(text); refreshHint();
+}
+async function startQuiz(runId, button) {
+  if (busy || quiz) return;
+  button.disabled = true; setBusy(true);
+  const w = add(el("div", "msg bot waiting", "Writing questions…"));
+  try {
+    const d = await api("/api/quiz/start", { run_id: runId });
+    w.remove();
+    if (!d.questions.length) { note("No questions could be written for this one."); return; }
+    quiz = { runId, questions: d.questions, index: 0 };
+    askQuestion();
+  } catch (e) {
+    w.remove(); note("Quiz unavailable: " + e.message); button.disabled = false;
+  } finally { setBusy(false); }
+}
+async function answerQuiz(text) {
+  userMsg(text);
+  if (quiz.stopButton) quiz.stopButton.disabled = true;
+  setBusy(true);
+  const w = add(el("div", "msg bot waiting", "Checking your answer…"));
+  try {
+    const r = await api("/api/quiz/answer", { run_id: quiz.runId, index: quiz.index, answer: text });
+    w.textContent = ""; w.classList.remove("waiting");
+    const kind = { related: ["ok", "Got it"], clarify: ["warn", "Mostly there"], deeper: ["info", "Let's go deeper"] }[r.verdict] || ["info", r.verdict];
+    w.appendChild(el("span", "badge " + kind[0], kind[1]));
+    w.appendChild(el("p", null, r.follow_up));
+    const det = el("details"); det.appendChild(el("summary", null, "Details"));
+    det.appendChild(el("pre", null, "similarity " + r.similarity.toFixed(2) + " -> " + r.verdict + "\nreference answer: " + r.reference_answer));
+    w.appendChild(det);
+    quiz.index += 1;
+    if (quiz.index < quiz.questions.length) askQuestion(); else endQuiz("Quiz finished.");
+  } catch (e) {
+    w.remove(); endQuiz("Quiz stopped: " + e.message);
+  } finally { setBusy(false); thread.scrollTop = thread.scrollHeight; }
+}
+
+// ---- composer --------------------------------------------------------------------------
+$("form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const text = input.value.trim();
+  if (!text || busy) return;
+  phone.classList.remove("empty");
+  input.value = ""; autoGrow(); refreshHint();
+  if (quiz) answerQuiz(text); else explain(text);
+});
+input.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("form").requestSubmit(); }
+});
+input.addEventListener("input", () => { autoGrow(); refreshHint(); });
+modeSel.addEventListener("change", refreshHint);
+refreshHint(); checkHealth(); input.focus();
+</script>
+</body>
+</html>

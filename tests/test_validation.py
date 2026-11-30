@@ -2,7 +2,16 @@ import pytest
 
 from clinicallingo.config import INPUT_LIMITS
 from clinicallingo.contracts import RawInput
-from clinicallingo.validation import InputValidationError, validate
+from clinicallingo.validation import InputValidationError, infer_mode, validate
+
+
+@pytest.mark.parametrize("text,mode", [
+    ("echogenic", "word"), ("  common bile duct ", "word"), ("", "word"),
+    ("The liver is hypoechoic.", "sentence"), ("a" * 65, "sentence"), ("a" * 512, "sentence"),
+    ("a" * 513, "page"), ("word " * 200, "page"),
+])
+def test_infer_mode(text, mode):
+    assert infer_mode(text) == mode
 
 
 def test_word_ok():
