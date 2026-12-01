@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Send text to ClinicalLingo</title>
+<style>
+  :root { color-scheme: light; --line: #d9ded9; --muted: #555; --accent: #a8e0b5; --accent-strong: #4fae6b;
+          --ok: #1d6b3a; --ok-bg: #dff3e4; --bad: #a3262b; --bad-bg: #fde7e8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); background: #fff; color: #000;
+         font: 16px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  ol { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 14px; }
+  textarea { width: 100%; min-height: 42vh; padding: 12px; border: 1px solid var(--line); border-radius: 14px;
+             font: inherit; background: #f6f9f6; color: #000; outline: 0; }
+  textarea:focus { border-color: var(--accent-strong); }
+  .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  button { font: inherit; font-weight: 600; padding: 10px 22px; border-radius: 999px; border: 0; background: var(--accent); color: #000; }
+  button:disabled { opacity: .4; }
+  button.plain { background: none; border: 1px solid var(--line); font-weight: 400; }
+  #count { margin-left: auto; font-size: 13px; color: var(--muted); }
+  #status { margin-top: 12px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+  #status.ok { background: var(--ok-bg); color: var(--ok); }
+  #status.bad { background: var(--bad-bg); color: var(--bad); }
+</style>
+</head>
+<body>
+<h1>Send text to the reader</h1>
+<ol>
+  <li>Tap in the box below.</li>
+  <li>Choose <strong>Scan Text</strong> (iPhone) and point the camera at the page, or paste text you copied from a photo.</li>
+  <li>Tap Send. It appears on the laptop.</li>
+</ol>
+<textarea id="text" placeholder="Tap here, then Scan Text or Paste" aria-label="Text to send"></textarea>
+<div class="row">
+  <button id="send" disabled>Send</button>
+  <button id="clear" class="plain" type="button">Clear</button>
+  <span id="count"></span>
+</div>
+<div id="status" hidden></div>
+<script>
+"use strict";
+// The text is recognised by the phone itself; this page only passes it to the laptop on the same network.
+const MAX = 20000;
+const box = document.getElementById("text"), send = document.getElementById("send"),
+      status = document.getElementById("status"), count = document.getElementById("count");
+const code = location.pathname.split("/").filter(Boolean).pop() || "";
+function refresh() {
+  const n = box.value.trim().length;
+  count.textContent = n ? n + " / " + MAX : "";
+  send.disabled = !n || n > MAX;
+}
+function say(text, cls) { status.hidden = false; status.className = cls; status.textContent = text; }
+box.addEventListener("input", () => { status.hidden = true; refresh(); });
+document.getElementById("clear").addEventListener("click", () => { box.value = ""; status.hidden = true; refresh(); box.focus(); });
+send.addEventListener("click", async () => {
+  send.disabled = true;
+  try {
+    const r = await fetch("/api/inbox", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ code, text: box.value }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ("HTTP " + r.status));
+    say("Sent " + d.chars + " characters. Look at the laptop.", "ok");
+    box.value = "";
+  } catch (e) {
+    say("Not sent: " + e.message, "bad");
+  }
+  refresh();
+});
+refresh();
+</script>
+</body>
+</html>

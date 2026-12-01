@@ -75,6 +75,10 @@ def build_parser() -> argparse.ArgumentParser:
     u = sub.add_parser("ui", help="start the local chat UI (phone-size window)")
     u.add_argument("--port", type=int, default=None, help="port to listen on (default 8765, or the next free one)")
     u.add_argument("--no-open", action="store_true", help="start the server without opening a window")
+    u.add_argument("--lan", action="store_true",
+                   help="also listen on the local network so a phone can send scanned text to the Reader "
+                        "(other devices can only push text, and only with the pairing code). Windows will ask to "
+                        "allow Python through the firewall, which leaves a firewall rule on this PC")
     _add_common(u)
     return p
 
@@ -165,7 +169,7 @@ def cmd_doctor(args) -> int:
         for want, have in h["models"].items():
             print(f"  model {want:<22}: {'ok' if have else 'MISSING -> ollama pull ' + want}")
     else:
-        print(f"Ollama reachable: NO ({h['ollama_error']}) -> run start-ollama.cmd / start-ollama.sh")
+        print(f"Ollama reachable: NO ({h['ollama_error']}) -> start Ollama (`ollama serve`, or start-ollama on the flash drive)")
     print(f"Dictionary      : {'ok' if h['dictionary'] else 'MISSING'} ({MEDICAL_DICT_PATH})")
     print(f"Index           : {'ok' if h['index'] else 'not built -> clinicallingo build-index'} ({INDEX_DIR})")
     print(f"Web cache       : {'present' if h['web_cache'] else 'empty'} ({WEB_CACHE_DIR})")
@@ -229,7 +233,7 @@ def cmd_logs(args) -> int:
 def cmd_ui(args) -> int:
     from .server import DEFAULT_PORT, serve
     return serve(port=DEFAULT_PORT if args.port is None else args.port, model=args.model,
-                 open_window=not args.no_open, agents=not args.no_agents)
+                 open_window=not args.no_open, agents=not args.no_agents, lan=args.lan)
 
 
 def main(argv: list[str] | None = None) -> int:

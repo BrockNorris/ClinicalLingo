@@ -52,9 +52,21 @@ The project is designed to live on a flash drive next to its portable runtimes, 
 ```powershell
 .\run ui                 # starts a local server and opens a phone-size chat window (Ctrl+C to stop)
 .\run ui --no-open       # server only; open the printed http://127.0.0.1:8765/ address yourself
+.\run ui --lan           # also accept scanned text from a phone on the same network (see Reader below)
 ```
 
 Type a term, a sentence, or a passage; the mode is picked from the length and can be overridden under the text box. Each answer has a "Quiz me" button and a Details section with the run id, stage timings, and what was retrieved. The server listens on `127.0.0.1` only and uses nothing beyond the Python standard library. On Windows the window is Microsoft Edge in app mode; elsewhere the default browser opens. The first answer after starting Ollama can time out while the model loads from the drive; ask again.
+
+### Reader: explain part of a passage
+
+The **Reader** tab holds a passage of textbook text. Tap a word to select it, tap it again to grow the selection to its sentence, or drag across any stretch of text; **Explain** sends only that selection through the agents. A passage can be several pages long because only the selection has to fit the input limits.
+
+Text gets in two ways:
+
+- **Paste** it into the box (on Windows, the Snipping Tool can copy text out of a screenshot).
+- **From a phone**, using the phone's own text recognition. Start the app with `.\run ui --lan`, open the Reader, and choose "Get text from phone". It shows an address such as `192.168.1.20:8765/p/abc234`. Open that on a phone on the same Wi-Fi or hotspot, tap the box, choose **Scan Text** (iPhone) or paste text copied from a photo, and tap Send. The passage opens in the Reader on the computer. Recognition happens on the phone; nothing leaves the local network.
+
+What `--lan` changes: the server also listens on the local network. Another device can do one thing only, send text to the Reader, and only with the pairing code in that address. It cannot open the app, call the model, or read anything. The code is new on every start and is replaced after 10 wrong guesses from other devices (the Reader then shows the new address). The first time, Windows asks whether to allow Python through the firewall: allow it on private networks. Many campus and guest networks block device-to-device traffic; a phone hotspot avoids that. Without `--lan` nothing outside the computer can reach the app.
 
 ### Linux (one-time setup, then the same commands)
 
@@ -147,7 +159,8 @@ clinicallingo/
   feedback.py              quiz generation, cosine-similarity scoring, adaptive follow-up
   output.py                terminal rendering
   server.py                local HTTP server for the chat window (JSON API + page)
-  web/index.html           the chat page (self-contained, no external files)
+  web/index.html           the chat page: Ask and Reader (self-contained, no external files)
+  web/phone.html           the page a phone uses to send scanned text to the Reader
   health.py                readiness check shared by doctor and the server
   runlog.py                stage timers + logs/runs.jsonl
 data/

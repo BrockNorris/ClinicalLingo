@@ -96,3 +96,85 @@ def test_pipeline_error_is_reported_not_raised():
         raise RuntimeError("Ollama not reachable")
     d = App(pipeline_factory=boom).explain({"text": "echogenic"})
     assert d["status"] == "error" and "Ollama not reachable" in d["reason"]
+
+
+# --- phone capture (ui --lan) ---------------------------------------------------------------
+
+def serve_app(app, **kw):
+    httpd = make_server(app, port=0, **kw)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}"
+
+
+@pytest.fixture
+def lan(backend, embedder, retriever, run_log):
+    """(url as this machine, url as another device, app). The second server treats every client as remote."""
+    pipe = Pipeline(backend=backend, embedder=embedder, retriever=retriever, run_log_path=run_log, allow_web=False)
+    app = App(pipeline=pipe, health_fn=lambda: {"ready": True}, lan_code="abc234")
+    app.lan_hosts, app.lan_port = ("127.0.0.1",), 8765
+    local, local_url = serve_app(app)
+    remote, remote_url = serve_app(app, local_addrs=())
+    yield local_url, remote_url, app
+    for s in (local, remote):
+        s.shutdown()
+        s.server_close()
+
+
+def test_phone_capture_is_off_by_default(base):
+    code, d = jcall(base, "/api/inbox?after=0")
+    assert code == 200 and d["lan"] == {"enabled": False, "urls": []} and d["text"] is None
+    assert jcall(base, "/api/inbox", {"code": "abc234", "text": "hello"})[0] == 404
+    assert call(base, "/p/abc234")[0] == 403
+
+
+def test_phone_sends_text_and_the_reader_picks_it_up_once(lan):
+    local, remote, _ = lan
+    for path in ("/p/abc234", "/p/abc234/", "/p/ABC234"):
+        code, page = call(remote, path)
+        assert code == 200 and b"Send text to the reader" in page, path
+    assert jcall(remote, "/api/inbox", {"code": "ABC234 ", "text": "  The liver is hypoechoic.  "}) == (200, {"ok": True, "chars": 24})
+    code, d = jcall(local, "/api/inbox?after=0")
+    assert d["id"] == 1 and d["text"] == "The liver is hypoechoic." and d["lan"]["urls"] == ["http://127.0.0.1:8765/p/abc234"]
+    assert jcall(local, "/api/inbox?after=1")[1]["text"] is None
+
+
+def test_another_device_can_only_push_text(lan):
+    local, remote, _ = lan
+    for path in ("/", "/api/health", "/api/inbox?after=0", "/api/progress?req_id=x", "/p/../api/health", "//api/inbox?after=0"):
+        assert call(remote, path)[0] in (403, 404), path
+        assert b"hypoechoic" not in call(remote, path)[1]
+    for path in ("/api/explain", "/api/quiz/start", "/api/quiz/answer"):
+        code, d = jcall(remote, path, {"text": "echogenic", "run_id": "x"})
+        assert code == 403 and "only send text" in d["error"], path
+    assert jcall(remote, "/api/inbox", {"code": "abc234", "text": "x"}, headers={"Host": "evil.example"})[0] == 403
+    assert jcall(local, "/api/explain", {"text": "echogenic"})[1]["status"] == "ok"  # this machine is unaffected
+
+
+def test_inbox_rejects_bad_input(lan):
+    local, remote, app = lan
+    assert jcall(remote, "/api/inbox", {"code": "abc234", "text": "   "})[0] == 400
+    assert jcall(remote, "/api/inbox", {"code": "abc234", "text": 5})[0] == 400
+    assert jcall(remote, "/api/inbox", {"code": "abc234", "text": "x" * 20001})[0] == 413
+    assert jcall(remote, "/api/inbox", {"code": "wrong1", "text": "x"})[0] == 403
+    assert jcall(local, "/api/inbox?after=0")[1]["id"] == 0  # nothing was stored
+
+
+def test_ten_wrong_codes_from_another_device_replace_the_code(lan):
+    local, remote, app = lan
+    for i in range(9):
+        assert call(remote, "/p/wrong1")[0] == 403
+    assert app.lan_code == "abc234" and call(remote, "/p/abc234")[0] == 200  # nine misses change nothing
+    assert jcall(remote, "/api/inbox", {"code": "wrong1", "text": "x"})[0] == 403  # the tenth
+    fresh = app.lan_code
+    assert fresh != "abc234" and len(fresh) == 6
+    assert call(remote, "/p/abc234")[0] == 403 and call(remote, f"/p/{fresh}")[0] == 200  # capture still works
+    assert jcall(local, "/api/inbox?after=0")[1]["lan"]["urls"] == [f"http://127.0.0.1:8765/p/{fresh}"]
+
+
+def test_guesses_from_this_machine_cannot_rotate_or_disable_the_code(lan):
+    # a web page open in the laptop's own browser can fire GETs at 127.0.0.1; they must not count
+    local, remote, app = lan
+    for _ in range(25):
+        assert call(local, "/p/wrong1")[0] == 403
+        assert jcall(local, "/api/inbox", {"code": "wrong1", "text": "x"})[0] == 403
+    assert app.lan_code == "abc234" and call(remote, "/p/abc234")[0] == 200
