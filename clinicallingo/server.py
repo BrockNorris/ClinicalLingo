@@ -52,7 +52,8 @@ MAX_RUNS_KEPT = 50
 MAX_ANSWER_CHARS = 2000
 QUIZ_QUESTIONS = 2
 MAX_INBOX_CHARS = 20000      # a few textbook pages; only the student's selection ever reaches the model
-MAX_BAD_CODES = 10           # wrong pairing codes from other devices before the code is replaced
+WARMUP_TIMEOUT_S = 400.0     # first model load from slow storage has taken up to three minutes
+MAX_BAD_CODES = 10         # wrong pairing codes from other devices before the code is replaced
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no 0/o, 1/i/l: it is typed on a phone
 LOOPBACK = ("127.0.0.1", "::1")
 
@@ -85,6 +86,7 @@ class App:
         self.lan_code = lan_code.lower() if lan_code else None
         self.lan_hosts: tuple[str, ...] = ()   # this machine's LAN addresses (valid Host values for other devices)
         self.lan_port = 0
+        self.warm = "off"   # off | warming | ready | failed (see warm_up)
         self._inbox: dict = {"id": 0, "text": None}
         self._bad_codes = 0
 
@@ -149,9 +151,26 @@ class App:
     # -- endpoints -------------------------------------------------------------------------
     def health(self) -> dict:
         if self._health_fn is not None:
-            return self._health_fn()
-        from .health import check
-        return check()
+            h = dict(self._health_fn())
+        else:
+            from .health import check
+            h = check()
+        h["warm"] = self.warm
+        return h
+
+    def warm_up(self, load) -> None:
+        """Load the models before the first question instead of during it. After a start the generator
+        can take longer to load than the request timeout, so the first answer used to time out. This holds
+        the model lock while it runs, so a question asked meanwhile waits in the queue rather than failing.
+        A failure here is only recorded: the health check already explains what is missing."""
+        with self._model_lock:
+            self.warm = "warming"
+            try:
+                load()
+                self.warm = "ready"
+            except Exception as e:  # noqa: BLE001 - e.g. Ollama not started yet
+                log.warning("warm-up failed: %s", e)
+                self.warm = "failed"
 
     def progress(self, req_id: str) -> dict:
         with self._state_lock:
@@ -473,6 +492,16 @@ def serve(port: int = DEFAULT_PORT, model: str | None = None, open_window: bool 
             print("Other devices can only send text with that code; Windows may ask to allow Python through the firewall.")
         else:
             print("Phone capture is on, but this machine has no network address; connect to Wi-Fi or a hotspot and restart.")
+    def load_models():
+        from .contracts import Prompt
+        from .inference.backend import OllamaBackend
+        from .retrieval.embedder import OllamaEmbedder
+        OllamaEmbedder().embed(["warm up"])
+        backend = OllamaBackend(model=model) if model else OllamaBackend()
+        backend.generate(Prompt(system="You are a test.", user="Reply with the word ok.", max_tokens=3,
+                                timeout_s=WARMUP_TIMEOUT_S, json_mode=False))
+
+    threading.Thread(target=app.warm_up, args=(load_models,), daemon=True, name="warm-up").start()
     if open_window:
         open_app_window(url)
     try:

@@ -57,6 +57,7 @@ INJECTABLE = ("oversized_input", "empty_retrieval", "malformed_json", "empty_out
 
 # Agent contract
 USE_JSON_SCHEMA = True       # Explainer asks Ollama to constrain decoding to the card/rewrite schema
+MAX_KEY_TERMS = 6            # key terms listed under a rewrite; their meanings are copied from the dictionary
 SPELLING_CUTOFF = 0.88       # difflib ratio at or above which a dictionary term is offered as a spelling candidate.
                              # "hypochoic"/"hypoechoic" = 0.95 (offered); "hyperechoic"/"hypoechoic" = 0.86 (not offered:
                              # a different word with the opposite meaning must not be "corrected" into its neighbour)

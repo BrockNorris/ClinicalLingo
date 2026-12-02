@@ -363,3 +363,34 @@ def test_breaker_half_open_recovers():
     now[0] = 11; assert b.state == "half_open" and b.allow()
     b.record_failure(); assert b.state == "open"
     now[0] = 30; b.record_success(); assert b.state == "closed"
+
+
+# --- key terms come from the dictionary ------------------------------------------------------
+
+def test_key_term_meanings_are_copied_from_the_dictionary(embedder, retriever, run_log):
+    # The model's own gloss says the opposite ("lighter"); the entry says "Darker ...". The entry wins.
+    def backend(prompt):
+        if "Textbook" in prompt.user:
+            return json.dumps({"rewritten": "The outer layer of the kidney (renal cortex) looks darker (hypoechoic).", "key_terms": [
+                {"term": "hypoechoic", "plain_meaning": "appears lighter on ultrasound"},
+                {"term": "Cortex", "plain_meaning": "skin of an organ"},
+                {"term": "ultrasound physics", "plain_meaning": "not in the dictionary"},
+                {"term": "hypoechoic", "plain_meaning": "listed twice"}]})
+        return Script()(prompt)
+    result, _, _ = run(backend, embedder, retriever, run_log, "The renal cortex is hypoechoic.", "sentence")
+    terms = {k.term: k.plain_meaning for k in result.rewrite.key_terms}
+    assert terms == {"hypoechoic": "Darker than the surrounding tissue because it produces fewer echoes.",
+                     "Cortex": "The outer layer of the kidney containing the filtering units."}
+    assert result.status == "ok" and result.confidence == "HIGH"
+
+
+def test_key_terms_are_capped(embedder, retriever, run_log):
+    from clinicallingo.agents.explainer import ground_key_terms
+    from clinicallingo.config import MAX_KEY_TERMS
+    from clinicallingo.contracts import Chunk, ExplainResult, KeyTerm, RetrievalResult, Rewrite
+    chunks = [Chunk(term=f"term{i}", text=f"Meaning {i}. More.", source="s", score=1.0, index_name="medical_dictionary") for i in range(10)]
+    res = ExplainResult(mode="sentence", status="ok", rewrite=Rewrite(original="o", rewritten="r", key_terms=[
+        KeyTerm(term=f"term{i}", plain_meaning="x") for i in range(10)]))
+    out, dropped = ground_key_terms(res, RetrievalResult(chunks=chunks))
+    assert len(out.rewrite.key_terms) == MAX_KEY_TERMS == 6 and out.rewrite.key_terms[0].plain_meaning == "Meaning 0."
+    assert dropped == ["term6", "term7", "term8", "term9"]

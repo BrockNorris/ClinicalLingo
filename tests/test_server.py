@@ -40,7 +40,7 @@ def jcall(*a, **kw):
 def test_page_and_health(base):
     code, body = call(base, "/")
     assert code == 200 and b"ClinicalLingo" in body
-    assert jcall(base, "/api/health") == (200, {"ready": True})
+    assert jcall(base, "/api/health") == (200, {"ready": True, "warm": "off"})
     assert jcall(base, "/api/progress?req_id=nope") == (200, {"stage": None})
     assert jcall(base, "/api/nope")[0] == 404
 
@@ -178,3 +178,18 @@ def test_guesses_from_this_machine_cannot_rotate_or_disable_the_code(lan):
         assert call(local, "/p/wrong1")[0] == 403
         assert jcall(local, "/api/inbox", {"code": "wrong1", "text": "x"})[0] == 403
     assert app.lan_code == "abc234" and call(remote, "/p/abc234")[0] == 200
+
+
+def test_warm_up_reports_state_and_never_raises(backend, embedder, retriever, run_log):
+    app = App(pipeline=Pipeline(backend=backend, embedder=embedder, retriever=retriever, run_log_path=run_log),
+              health_fn=lambda: {"ready": True})
+    assert app.health() == {"ready": True, "warm": "off"}
+    seen = []
+    app.warm_up(lambda: seen.append(app.health()["warm"]))
+    assert seen == ["warming"] and app.health()["warm"] == "ready"
+
+    def boom():
+        raise RuntimeError("Ollama not started")
+    app.warm_up(boom)
+    assert app.health()["warm"] == "failed"
+    assert app.explain({"text": "echogenic"})["status"] == "ok"  # the lock was released

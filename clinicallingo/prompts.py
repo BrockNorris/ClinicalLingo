@@ -6,7 +6,7 @@ marker, which Postprocessing turns into status="not_found".
 """
 from __future__ import annotations
 
-from .config import GEN_MAX_TOKENS, GEN_TIMEOUT_S
+from .config import GEN_MAX_TOKENS, GEN_TIMEOUT_S, MAX_KEY_TERMS
 from .contracts import ExplainResult, Prompt, RetrievalResult, ValidatedRequest
 
 NOT_FOUND_MARKER = "NOT_FOUND_IN_DICTIONARY"
@@ -115,8 +115,8 @@ Answer as JSON with exactly these keys:
  "key_terms": [{{"term": "<medical term from the text>", "plain_meaning": "<its meaning in plain words, under 20 words>"}}, ...]}}
 
 Rules:
-- Use the numbered entries for the meanings of key_terms; include every term that has an entry.
-- If a term in the text has no entry, you may still include it but keep its plain_meaning cautious.
+- key_terms: list at most {MAX_KEY_TERMS} terms, the ones a student most needs, and only terms that have a numbered entry.
+  Write each term exactly as its entry is named, and keep plain_meaning to a few words.
 - Do not include any text outside the JSON object."""
         max_tokens = GEN_MAX_TOKENS if req.mode == "sentence" else GEN_MAX_TOKENS * 3
     return Prompt(system=SYSTEM, user=user, max_tokens=max_tokens, timeout_s=GEN_TIMEOUT_S, json_mode=True)

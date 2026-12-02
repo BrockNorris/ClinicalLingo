@@ -258,9 +258,10 @@ async function checkHealth() {
   try { h = await api("/api/health"); } catch (e) { /* server gone */ }
   const banner = $("banner"), dot = $("dot"), state = $("state");
   ready = !!(h && h.ready);
-  dot.className = "dot " + (ready ? "ready" : "down");
-  state.textContent = ready ? "ready" : "not ready";
-  let msg = "";
+  const warming = ready && h.warm === "warming";
+  dot.className = "dot " + (ready && !warming ? "ready" : warming ? "" : "down");
+  state.textContent = warming ? "loading model" : ready ? "ready" : "not ready";
+  let msg = warming ? "Loading the model. The first start takes one to three minutes; you can type your question now and it will wait." : "";
   if (!h) msg = "The ClinicalLingo server is not answering. Start it again with: .\\run ui";
   else if (!h.ollama_ok) msg = "Ollama is not running. Start start-ollama and leave its window open.";
   else if (!h.index) msg = "The dictionary index is not built. Run: .\\run build-index";
@@ -269,7 +270,7 @@ async function checkHealth() {
     if (missing.length) msg = "Missing model: " + missing.join(", ");
   }
   banner.hidden = !msg; banner.textContent = msg;
-  setTimeout(checkHealth, ready ? 30000 : 5000);
+  setTimeout(checkHealth, ready && !warming ? 30000 : 5000);
 }
 
 // ---- rendering -------------------------------------------------------------------------
