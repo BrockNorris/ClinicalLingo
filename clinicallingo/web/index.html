@@ -91,15 +91,79 @@
                  border-radius: 999px; padding: 2px 6px; }
   .meta .over { color: var(--bad); }
   .meta .spacer { flex: 1; }
+
+  /* Ask / Reader switch and the Reader view */
+  nav.tabs { display: flex; gap: 4px; margin-left: 8px; }
+  nav.tabs button { font: inherit; font-size: 13px; font-weight: 400; padding: 3px 11px; border-radius: 999px;
+                    border: 1px solid transparent; background: none; cursor: pointer; color: var(--muted); }
+  nav.tabs button.on { background: var(--user); border-color: var(--accent); color: var(--text); font-weight: 600; }
+  .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .view[hidden], #r-doc[hidden], #r-sheet[hidden], #r-empty[hidden] { display: none; }
+  #r-empty { padding: 18px 16px; overflow-y: auto; }
+  #r-empty h1 { font-size: 20px; margin: 0 0 6px; }
+  #r-empty p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  #r-input { display: block; width: 100%; min-height: 150px; max-height: 300px; padding: 10px 12px;
+             border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+  #r-input:focus { border-color: var(--accent-strong); }
+  button.chip.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .pair { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; }
+  .pair .addr { font: 600 17px/1.3 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; margin: 6px 0; }
+  .pair ol { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+  .pair p.fine { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  #r-doc { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #r-text { flex: 1; overflow-y: auto; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere;
+            font-size: 16px; line-height: 1.75; }
+  #r-text .w { border-radius: 4px; cursor: pointer; padding: 2px 0; }
+  #r-text .w.sel { background: var(--accent); }
+  #r-sheet { max-height: 62%; overflow-y: auto; border-top: 1px solid var(--line); padding: 10px 12px;
+             box-shadow: 0 -6px 18px rgba(0,0,0,.08); }
+  #r-sheet .msg { max-width: 100%; width: 100%; }
+  #r-close { float: right; margin: 0 0 6px 8px; }
+  .r-bar { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line);
+           padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); }
+  #r-sel { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #r-sel.has { color: var(--text); }
+  #r-sel.over { color: var(--bad); }
 </style>
 </head>
 <body>
 <div class="phone empty" id="phone">
   <header>
     <span>ClinicalLingo</span>
+    <nav class="tabs" aria-label="Screens">
+      <button type="button" id="tab-ask" class="on">Ask</button>
+      <button type="button" id="tab-reader">Reader</button>
+    </nav>
     <span class="dot" id="dot"></span><span class="state" id="state">checking</span>
   </header>
   <div id="banner" hidden></div>
+
+  <section id="view-reader" class="view" hidden>
+    <div id="r-empty">
+      <h1>Read a passage</h1>
+      <p>Put textbook text here, then tap a word or drag across a sentence. Only the part you pick is explained.</p>
+      <textarea id="r-input" placeholder="Paste text here" aria-label="Passage text"></textarea>
+      <div class="actions">
+        <button type="button" class="chip primary" id="r-load" disabled>Open in reader</button>
+        <button type="button" class="chip" id="r-phone">Get text from phone</button>
+      </div>
+      <div id="r-pair" class="pair" hidden></div>
+    </div>
+    <div id="r-doc" hidden>
+      <div id="r-text" aria-label="Passage. Tap a word to select it."></div>
+      <div id="r-sheet" hidden>
+        <button type="button" class="chip" id="r-close">Close</button>
+        <div id="r-answer" class="msg bot" aria-live="polite"></div>
+      </div>
+      <div class="r-bar">
+        <span id="r-sel">Tap a word, or drag across text</span>
+        <button type="button" class="chip" id="r-new">New text</button>
+        <button type="button" class="chip primary" id="r-go" disabled>Explain</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-ask" class="view">
   <main id="thread" aria-live="polite"></main>
   <div class="stage-area">
     <div id="welcome">
@@ -130,6 +194,7 @@
       </div>
     </form>
   </div>
+  </section>
 </div>
 
 <script>
@@ -267,7 +332,7 @@ function detailsNode(d) {
   det.appendChild(el("pre", null, lines.join("\n")));
   return det;
 }
-function renderAnswer(box, d) {
+function renderAnswer(box, d, opts) {
   box.textContent = ""; box.classList.remove("waiting");
   if (d.status === "rejected_input") { box.className = "msg note"; box.textContent = "Not sent: " + d.reason; return; }
   const [cls, label] = badgeFor(d);
@@ -311,7 +376,7 @@ function renderAnswer(box, d) {
     box.appendChild(el("div", "label", "Sources"));
     const ul = el("ul"); r.sources.forEach((s) => ul.appendChild(sourceNode(s))); box.appendChild(ul);
   }
-  if (d.can_quiz) {
+  if (d.can_quiz && !(opts && opts.noQuiz)) {
     const actions = el("div", "actions"), b = el("button", "chip", "Quiz me");
     b.type = "button"; b.addEventListener("click", () => startQuiz(d.run_id, b));
     actions.appendChild(b); box.appendChild(actions);
@@ -320,9 +385,13 @@ function renderAnswer(box, d) {
 }
 
 // ---- explain ---------------------------------------------------------------------------
-function setBusy(v) { busy = v; input.disabled = v; refreshHint(); if (!v) input.focus(); }
-function waitingBox() {
-  const box = add(el("div", "msg bot waiting", "Starting"));
+function setBusy(v) {
+  busy = v; input.disabled = v; refreshHint(); refreshReaderBar();
+  if (!v && !$("view-ask").hidden) input.focus();
+}
+function waitingBox(target) {
+  const box = target || add(el("div", "msg bot waiting", "Starting"));
+  if (target) { target.className = "msg bot waiting"; target.textContent = "Starting"; }
   const t0 = Date.now(); let stage = "queued";
   const tick = () => {
     const s = Math.round((Date.now() - t0) / 1000);
@@ -332,22 +401,26 @@ function waitingBox() {
   const timer = setInterval(tick, 500);
   return { box, stop: () => clearInterval(timer), setStage: (s) => { if (s) stage = s; } };
 }
-async function explain(text) {
-  userMsg(text);
+// One explain request with stage progress. `target` is an existing box to fill (Reader) or absent (Ask thread).
+async function runExplain(text, mode, web, target, opts) {
   const reqId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
-  const w = waitingBox();
+  const w = waitingBox(target);
   const poll = setInterval(async () => {
     try { w.setStage((await api("/api/progress?req_id=" + encodeURIComponent(reqId))).stage); } catch (e) { /* ignore */ }
   }, 700);
   setBusy(true);
   try {
-    const d = await api("/api/explain", { text, mode: modeSel.value, web: webSel.value, req_id: reqId });
-    renderAnswer(w.box, d);
+    renderAnswer(w.box, await api("/api/explain", { text, mode, web, req_id: reqId }), opts);
   } catch (e) {
-    renderAnswer(w.box, { status: "error", mode: modeSel.value, reason: e.message });
+    renderAnswer(w.box, { status: "error", mode, reason: e.message }, opts);
   } finally {
-    clearInterval(poll); w.stop(); setBusy(false); thread.scrollTop = thread.scrollHeight;
+    clearInterval(poll); w.stop(); setBusy(false);
   }
+}
+async function explain(text) {
+  userMsg(text);
+  await runExplain(text, modeSel.value, webSel.value);
+  thread.scrollTop = thread.scrollHeight;
 }
 
 // ---- quiz ------------------------------------------------------------------------------
@@ -402,6 +475,155 @@ async function answerQuiz(text) {
     w.remove(); endQuiz("Quiz stopped: " + e.message);
   } finally { setBusy(false); thread.scrollTop = thread.scrollHeight; }
 }
+
+// ---- reader ----------------------------------------------------------------------------
+// A passage is held as word tokens. The selection is a token range [first, last]; only that slice of the
+// passage is ever sent. Text arrives by paste, or from a phone that scanned it (see /api/inbox).
+const rInput = $("r-input"), rTextEl = $("r-text"), rSel = $("r-sel"), rGo = $("r-go"),
+      rSheet = $("r-sheet"), rPair = $("r-pair");
+let rPassage = "", rTokens = [], rRange = null, inboxId = null, inboxTimer = null;
+
+function showView(name) {
+  $("view-ask").hidden = name !== "ask"; $("view-reader").hidden = name !== "reader";
+  $("tab-ask").className = name === "ask" ? "on" : ""; $("tab-reader").className = name === "reader" ? "on" : "";
+  if (name === "ask") input.focus();
+}
+function openPassage(text) {
+  rPassage = text.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
+  rTokens = []; rRange = null; rTextEl.textContent = "";
+  const re = /\S+|\s+/g; let m;
+  while ((m = re.exec(rPassage))) {
+    if (/\S/.test(m[0])) {
+      const span = el("span", "w", m[0]); span.dataset.i = rTokens.length;
+      rTokens.push({ start: m.index, end: m.index + m[0].length, text: m[0], node: span });
+      rTextEl.appendChild(span);
+    } else rTextEl.appendChild(document.createTextNode(m[0]));
+  }
+  $("r-empty").hidden = true; $("r-doc").hidden = false; rSheet.hidden = true;
+  rTextEl.scrollTop = 0; stopInboxPolling(); refreshReaderBar();
+}
+function closePassage() {
+  $("r-doc").hidden = true; $("r-empty").hidden = false; rPair.hidden = true;
+  rInput.value = ""; $("r-load").disabled = true; rInput.focus();
+}
+// A single word loses the sentence punctuation and brackets around it, but keeps what can be part of a
+// term ("Ca2+", "50%", "T1-weighted").
+const bareWord = (t) => t.replace(/^[(\[{"'“‘]+|[)\]}"'”’.,;:!?]+$/g, "");
+function selectionText() {
+  if (!rRange) return "";
+  const [a, b] = rRange;
+  if (a === b) return bareWord(rTokens[a].text);
+  return rPassage.slice(rTokens[a].start, rTokens[b].end).replace(/\s+/g, " ");
+}
+function setRange(range) {
+  rRange = range;
+  rTokens.forEach((t, i) => t.node.classList.toggle("sel", !!range && i >= range[0] && i <= range[1]));
+  refreshReaderBar();
+}
+const ABBREVIATIONS = /^[(\[]?(e\.g|i\.e|etc|vs|cf|approx|fig|figs|no|dr|mr|mrs|ms|prof|st|ca|al)\.[,)]?$/i;
+function sentenceAround(i) {
+  const ends = (t) => /[.!?]["'”’)\]]*$/.test(t.text) && !ABBREVIATIONS.test(t.text);
+  const newPara = (k) => rPassage.slice(rTokens[k - 1].end, rTokens[k].start).includes("\n\n");
+  let a = i, b = i;
+  while (a > 0 && !ends(rTokens[a - 1]) && !newPara(a)) a--;
+  while (b < rTokens.length - 1 && !ends(rTokens[b]) && !newPara(b + 1)) b++;
+  return [a, b];
+}
+function refreshReaderBar() {
+  const text = selectionText(), n = text.length;
+  if (!n) { rSel.textContent = "Tap a word, or drag across text"; rSel.className = ""; rGo.disabled = true; return; }
+  const mode = inferMode(text), over = n > LIMITS[mode];
+  rSel.textContent = (over ? "Too long (" + n + "/" + LIMITS[mode] + "): " : "") + text;
+  rSel.className = over ? "over" : "has";
+  rGo.disabled = busy || over;
+}
+// Tap: a word; tap it again: its sentence; tap inside a longer selection: back to that word.
+// A fast second click would make the browser select the word natively and hide the tap; stop that.
+rTextEl.addEventListener("mousedown", (ev) => { if (ev.detail > 1) ev.preventDefault(); });
+rTextEl.addEventListener("click", (ev) => {
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed) return;  // the end of a drag, handled by selectionchange below
+  const span = ev.target.closest ? ev.target.closest(".w") : null;
+  if (!span) return;
+  const i = Number(span.dataset.i);
+  if (!/[\p{L}\p{N}]/u.test(rTokens[i].text)) return;  // a lone dash or bullet is not a word
+  setRange(rRange && rRange[0] === i && rRange[1] === i ? sentenceAround(i) : [i, i]);
+});
+// Drag (mouse, or the phone's selection handles): snap the native selection to whole words.
+let selTimer = null;
+document.addEventListener("selectionchange", () => {
+  clearTimeout(selTimer);
+  selTimer = setTimeout(() => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !rTextEl.contains(sel.anchorNode)) return;
+    const range = sel.getRangeAt(0); let a = -1, b = -1;
+    rTokens.forEach((t, i) => {
+      if (!range.intersectsNode(t.node)) return;
+      // a selection that merely touches a word's edge (ends at its first character, or starts after its
+      // last) has not selected any of it; triple-clicks and touch handles often end exactly there
+      if (t.node.contains(range.endContainer) && range.endOffset === 0) return;
+      if (t.node.contains(range.startContainer) && range.startContainer.nodeType === 3 &&
+          range.startOffset === range.startContainer.length) return;
+      if (a < 0) a = i; b = i;
+    });
+    if (a >= 0) setRange([a, b]);
+  }, 200);
+});
+rGo.addEventListener("click", async () => {
+  const text = selectionText();
+  if (!text || busy) return;
+  const sel = window.getSelection(); if (sel) sel.removeAllRanges();
+  rSheet.hidden = false; rSheet.scrollTop = 0;
+  await runExplain(text, "auto", "auto", $("r-answer"), { noQuiz: true });  // not the Ask screen's Web setting
+});
+$("r-close").addEventListener("click", () => { rSheet.hidden = true; });
+$("r-new").addEventListener("click", closePassage);
+$("r-load").addEventListener("click", () => { if (rInput.value.trim()) openPassage(rInput.value); });
+rInput.addEventListener("input", () => { $("r-load").disabled = !rInput.value.trim(); });
+$("tab-ask").addEventListener("click", () => showView("ask"));
+$("tab-reader").addEventListener("click", () => { showView("reader"); if (!$("r-empty").hidden) rInput.focus(); });
+
+// Phone capture: the phone scans text with its own recognition and posts it to this machine.
+function stopInboxPolling() { clearInterval(inboxTimer); inboxTimer = null; }
+let pairShown = "";
+function showPairing(lan) {
+  const key = JSON.stringify(lan);
+  if (key === pairShown) return;  // unchanged; the address changes only if the code was replaced
+  pairShown = key; rPair.textContent = "";
+  if (!lan.enabled) {
+    rPair.appendChild(el("p", null, "Phone capture is off. Stop the app and start it again with:"));
+    rPair.appendChild(el("div", "addr", ".\\run ui --lan"));
+    return false;
+  }
+  if (!lan.urls.length) {
+    rPair.textContent = "This computer has no network address. Connect it and the phone to the same Wi-Fi or hotspot, then restart the app.";
+    return false;
+  }
+  rPair.appendChild(el("div", null, "On your phone, on the same Wi-Fi or hotspot, open:"));
+  lan.urls.forEach((u) => rPair.appendChild(el("div", "addr", u.replace(/^http:\/\//, ""))));
+  const ol = el("ol");
+  ["Tap the box and choose Scan Text, or paste.", "Tap Send.", "The passage opens here by itself."]
+    .forEach((t) => ol.appendChild(el("li", null, t)));
+  rPair.appendChild(ol);
+  rPair.appendChild(el("div", "waiting", "Waiting for the phone…"));
+  rPair.appendChild(el("p", "fine", "If the phone cannot connect: allow Python through Windows Firewall on private networks, or put both devices on the phone's hotspot. School and guest Wi-Fi often block this."));
+  return true;
+}
+async function checkInbox() {
+  const d = await api("/api/inbox?after=" + (inboxId === null ? 0 : inboxId));
+  if (inboxId === null) { inboxId = d.id; d.text = null; }  // first look: anything already there is old
+  if (d.text) { inboxId = d.id; showView("reader"); openPassage(d.text); }
+  else if (!rPair.hidden) showPairing(d.lan);
+  return d;
+}
+$("r-phone").addEventListener("click", async () => {
+  rPair.hidden = false; pairShown = "";
+  let d;
+  try { d = await checkInbox(); } catch (e) { rPair.textContent = "Could not reach the app: " + e.message; return; }
+  stopInboxPolling();
+  if (d.lan.enabled && d.lan.urls.length)
+    inboxTimer = setInterval(() => { checkInbox().catch(() => { /* keep waiting */ }); }, 1500);
+});
 
 // ---- composer --------------------------------------------------------------------------
 $("form").addEventListener("submit", (ev) => {
