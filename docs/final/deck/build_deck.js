@@ -166,9 +166,9 @@ pres.addSection({ title: "Pitch" });
     { x: 3.55, y: 2.48, w: 5.8, h: 0.9, fontSize: 14, valign: "middle" });
   T(s, "The plain definition above it still says \"darker\". The card contradicts itself and nothing noticed. No error, no log warning, exit code 0.", { x: 3.4, y: 3.6, w: 6.1, h: 0.62, fontSize: 13 });
   box(s, 3.4, 4.35, 6.1, 0.75, K.pale, K.pale, "Run count");
-  T(s, [{ text: "2 of 7 runs ", options: { bold: true, fontSize: 20, color: K.red } }, { text: "came out like this. In the other 5 the model judge objected and the answer showed MEDIUM or LOW.", options: { fontSize: 12 } }],
+  T(s, [{ text: "3 of 8 runs ", options: { bold: true, fontSize: 20, color: K.red } }, { text: "came out like this. In the other 5 the model judge objected and the answer showed MEDIUM or LOW.", options: { fontSize: 12 } }],
     { x: 3.55, y: 4.35, w: 5.8, h: 0.75, valign: "middle" });
-  s.addNotes("About 45 seconds. This is the real screen. Green badge: Checked against the dictionary. Read the red part: appears brighter, more echoes. That is the opposite of what hypoechoic means. And look, the plain definition right above it says darker, so the card disagrees with itself. Be honest about the rate: 2 of 7 runs were like this. The other 5 times the model judge happened to object. So whether a student gets a warning is luck.");
+  s.addNotes("About 45 seconds. This is the real screen. Green badge: Checked against the dictionary. Read the red part: appears brighter, more echoes. That is the opposite of what hypoechoic means. And look, the plain definition right above it says darker, so the card disagrees with itself. Be honest about the rate: 3 of 8 runs were like this. The other 5 times the model judge happened to object. So whether a student gets a warning is luck.");
 }
 
 // ---- 6. Why, and the control ------------------------------------------------------------------------------------
@@ -224,5 +224,6 @@ function slideControl(s) {
   } catch (e) { console.log("theme not applied (colors are explicit, deck is unaffected):", e.message.split("\n")[0]); }
   console.log("wrote", OUT);
 })();
+
 
 
