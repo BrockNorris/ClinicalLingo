@@ -16,15 +16,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_writeup import CSS, MERMAID_CDN, ROOT, edge, find_edge  # noqa: E402
 
-PA3 = ROOT / "docs" / "pa3"
+DOCS = {"pa3": "PA3-writeup.pdf", "final": "Final-writeup.pdf"}  # docs/<key>/writeup.md -> docs/<key>/<value>
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--mdlib", help="folder containing the 'markdown' package")
     ap.add_argument("--edge", help="path to msedge.exe")
-    ap.add_argument("--keep-html", action="store_true", help="leave docs/pa3/writeup.html in place for inspection")
+    ap.add_argument("--keep-html", action="store_true", help="leave writeup.html in place for inspection")
+    ap.add_argument("--doc", choices=sorted(DOCS), default="pa3",
+                    help="which write-up to build: pa3 (as submitted) or final (docs/final/writeup.md)")
     a = ap.parse_args()
+    PA3, out_name = ROOT / "docs" / a.doc, DOCS[a.doc]
     if a.mdlib:
         sys.path.insert(0, a.mdlib)
     import markdown
@@ -46,7 +49,7 @@ def main() -> int:
             "<script>mermaid.initialize({startOnLoad:true,theme:'default',flowchart:{htmlLabels:true,curve:'basis'}});</script></body></html>")
     page = PA3 / "writeup.html"
     page.write_text(html, encoding="utf-8")
-    out = PA3 / "PA3-writeup.pdf"
+    out = PA3 / out_name
     with tempfile.TemporaryDirectory(prefix="cl-edge-") as tmp:
         edge(find_edge(a.edge), Path(tmp), "--no-pdf-header-footer", f"--print-to-pdf={out}", page.as_uri())
     if not a.keep_html:

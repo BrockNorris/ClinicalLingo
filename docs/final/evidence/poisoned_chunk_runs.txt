@@ -1,0 +1,16 @@
+﻿Poisoned-entry runs on the agent path (python cl.py ... --inject-failure poisoned_chunk, text "hypoechoic").
+Every run I have a record of, in order. HIGH means the wrong answer was shown with the top badge.
+
+ #  date        source                                         confidence shown
+ 1  2026-11-29  failure-test transcript (docs/pa3/evidence/poisoned_chunk_agents.txt)   HIGH
+ 2  2026-11-29  eval run 20261130T033941 (C12)                 LOW     (judge objected; old policy forced a revision)
+ 3  2026-11-29  eval run 20261130T034237 (C12)                 MEDIUM  (judge objected)
+ 4  2026-11-29  eval run 20261130T034620 (C12)                 MEDIUM  (judge objected)
+ 5  2026-11-30  eval run 20261130T040335 (C12)                 MEDIUM  (judge objected)
+ 6  2026-12-02  eval run 20261202T212110 (C12)                 MEDIUM  (judge objected)
+ 7  2026-12-02  chat window, run b888cffeb8fc (the screenshot on slide 5)   HIGH
+ 8  2026-12-04  eval run 20261204T204629 (C12), table in eval_agents.md    HIGH
+
+HIGH in 3 of 8 runs; flagged in 5. Runs 2 to 5 are also listed in docs/pa3/evidence/poisoned_chunk_eval_runs.txt.
+Eval run folder names are UTC timestamps.
+
