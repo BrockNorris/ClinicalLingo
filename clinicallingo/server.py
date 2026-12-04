@@ -33,6 +33,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -52,7 +53,8 @@ MAX_RUNS_KEPT = 50
 MAX_ANSWER_CHARS = 2000
 QUIZ_QUESTIONS = 2
 MAX_INBOX_CHARS = 20000      # a few textbook pages; only the student's selection ever reaches the model
-WARMUP_TIMEOUT_S = 400.0     # first model load from slow storage has taken up to three minutes
+LAN_ADDRESS_TTL_S = 3.0      # how long a looked-up LAN address is trusted before asking the OS again
+WARMUP_TIMEOUT_S = 400.0    # first model load from slow storage has taken up to three minutes
 MAX_BAD_CODES = 10         # wrong pairing codes from other devices before the code is replaced
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no 0/o, 1/i/l: it is typed on a phone
 LOOPBACK = ("127.0.0.1", "::1")
@@ -84,13 +86,34 @@ class App:
         self._runs: OrderedDict[str, dict] = OrderedDict()
         # phone capture: off unless a pairing code was given (ui --lan)
         self.lan_code = lan_code.lower() if lan_code else None
-        self.lan_hosts: tuple[str, ...] = ()   # this machine's LAN addresses (valid Host values for other devices)
+        self._lan_hosts_fixed: tuple[str, ...] | None = None   # set only by tests
+        self._lan_hosts_seen: tuple[float, tuple[str, ...]] = (0.0, ())
         self.lan_port = 0
         self.warm = "off"   # off | warming | ready | failed (see warm_up)
         self._inbox: dict = {"id": 0, "text": None}
         self._bad_codes = 0
 
     # -- phone capture --------------------------------------------------------------------
+    @property
+    def lan_hosts(self) -> tuple[str, ...]:
+        """This machine's LAN addresses: the valid Host values for another device, and what the Reader shows.
+        Looked up again every few seconds, not once at start, because the address changes when the laptop
+        moves to another network (for example onto a phone's hotspot) while the app is running. The first
+        real phone test failed on exactly that: the address shown was the old network's."""
+        if self._lan_hosts_fixed is not None:
+            return self._lan_hosts_fixed
+        if not self.lan_code:
+            return ()
+        at, hosts = self._lan_hosts_seen
+        if time.monotonic() - at > LAN_ADDRESS_TTL_S:
+            hosts = tuple(lan_addresses())
+            self._lan_hosts_seen = (time.monotonic(), hosts)
+        return hosts
+
+    @lan_hosts.setter
+    def lan_hosts(self, hosts) -> None:
+        self._lan_hosts_fixed = tuple(hosts)
+
     @property
     def lan_urls(self) -> list[str]:
         """What to type on the phone."""
@@ -484,7 +507,7 @@ def serve(port: int = DEFAULT_PORT, model: str | None = None, open_window: bool 
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     print(f"ClinicalLingo UI: {url}   (Ctrl+C to stop)")
     if lan:
-        app.lan_hosts, app.lan_port = tuple(lan_addresses()), httpd.server_address[1]
+        app.lan_port = httpd.server_address[1]
         if app.lan_urls:
             print("Phone capture is on. On a phone on the same network, open:")
             for u in app.lan_urls:

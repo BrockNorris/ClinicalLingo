@@ -13,7 +13,11 @@
   h1 { font-size: 20px; margin: 0 0 6px; }
   p { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
   ol { margin: 0 0 12px; padding-left: 20px; color: var(--muted); font-size: 14px; }
-  textarea { width: 100%; min-height: 42vh; padding: 12px; border: 1px solid var(--line); border-radius: 14px;
+  details { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; }
+  details summary { font-weight: 600; color: var(--ok); }
+  details p { margin: 8px 0 4px; }
+  details ol { margin: 0 0 4px; }
+  textarea { width: 100%; min-height: 36vh; padding: 12px; border: 1px solid var(--line); border-radius: 14px;
              font: inherit; background: #f6f9f6; color: #000; outline: 0; }
   textarea:focus { border-color: var(--accent-strong); }
   .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -29,11 +33,24 @@
 <body>
 <h1>Send text to the reader</h1>
 <ol>
-  <li>Tap in the box below.</li>
-  <li>Choose <strong>Scan Text</strong> (iPhone) and point the camera at the page, or paste text you copied from a photo.</li>
-  <li>Tap Send. It appears on the laptop.</li>
+  <li>Tap in the box below, then <strong>tap once more</strong> on the blinking cursor. A small menu appears.</li>
+  <li>Choose <strong>Scan Text</strong> (it may be under <strong>AutoFill</strong>) and point the camera at the page.</li>
+  <li>Tap <strong>Send</strong>. The text appears on the laptop.</li>
 </ol>
-<textarea id="text" placeholder="Tap here, then Scan Text or Paste" aria-label="Text to send"></textarea>
+<details>
+  <summary>No Scan Text in the menu?</summary>
+  <p><strong>Use the Camera instead.</strong> This works on any recent iPhone:</p>
+  <ol>
+    <li>Open the Camera and point it at the page.</li>
+    <li>Tap the Live Text icon in the corner of the picture (a small square with lines in it).</li>
+    <li>Tap <strong>Select All</strong>, then <strong>Copy</strong>.</li>
+    <li>Come back here, tap the box, tap again, and choose <strong>Paste</strong>.</li>
+  </ol>
+  <p><strong>To get Scan Text back:</strong> use Safari, not another browser, and check that
+     Settings &rsaquo; General &rsaquo; Language &amp; Region &rsaquo; Live Text is on. It needs an iPhone XS or newer.</p>
+  <p><strong>Android:</strong> open Google Lens, choose Text, select what you need, tap Copy, then paste it here.</p>
+</details>
+<textarea id="text" placeholder="Tap here, tap again, then Scan Text or Paste" aria-label="Text to send"></textarea>
 <div class="row">
   <button id="send" disabled>Send</button>
   <button id="clear" class="plain" type="button">Clear</button>

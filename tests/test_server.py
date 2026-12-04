@@ -193,3 +193,18 @@ def test_warm_up_reports_state_and_never_raises(backend, embedder, retriever, ru
     app.warm_up(boom)
     assert app.health()["warm"] == "failed"
     assert app.explain({"text": "echogenic"})["status"] == "ok"  # the lock was released
+
+
+def test_phone_address_follows_the_network(monkeypatch):
+    # The laptop moves from one Wi-Fi to a phone hotspot while the app is running: the address shown,
+    # and the Host value accepted from another device, must both change with it.
+    from clinicallingo import server
+    now = ["192.168.1.20"]
+    monkeypatch.setattr(server, "lan_addresses", lambda: list(now))
+    monkeypatch.setattr(server, "LAN_ADDRESS_TTL_S", -1.0)
+    app = App(lan_code="abc234")
+    app.lan_port = 8765
+    assert app.lan_hosts == ("192.168.1.20",) and app.lan_urls == ["http://192.168.1.20:8765/p/abc234"]
+    now[0] = "172.20.10.2"
+    assert app.lan_hosts == ("172.20.10.2",) and app.inbox_get(0)["lan"]["urls"] == ["http://172.20.10.2:8765/p/abc234"]
+    assert App().lan_hosts == ()  # capture off: no addresses are looked up or accepted

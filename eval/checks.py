@@ -133,3 +133,33 @@ def web_failure_recorded(case, result):
     failed = [c for c in calls if c.get("tool") == "web_search" and c.get("ok") is False]
     return bool(failed), "web tool calls: %s" % [(c.get("ok"), (c.get("note") or "")[:60]) for c in calls]
 
+
+def _key_terms(result):
+    res = ((_log(result).get("output") or {}).get("result") or {})
+    return (res.get("rewrite") or {}).get("key_terms") or []
+
+
+def key_terms_capped(case, result):
+    """Regression for the cut-off replies (C07): a long list of key terms used to run past the token limit."""
+    n = len(_key_terms(result))
+    return n <= 6, "%d key terms" % n
+
+
+def key_terms_from_dictionary(case, result):
+    """Every key-term meaning must be the first sentence of that term's own dictionary entry, so a
+    model-written gloss cannot contradict the entry (the 'hypoechoic: appears lighter' failure, C11)."""
+    import json
+    import os
+    here = os.path.dirname(os.path.abspath(__file__))
+    by_name = {}
+    for name in ("medical_dictionary", "general_dictionary"):
+        with open(os.path.join(here, "..", "data", "index", name, "entries.json"), encoding="utf-8") as f:
+            for e in json.load(f):
+                first = re.split(r"(?<=[.!?])\s+", e["definition"].strip(), maxsplit=1)[0]
+                for n in [e["term"]] + list(e.get("synonyms") or []):
+                    by_name.setdefault(n.strip().lower(), first)
+    terms = _key_terms(result)
+    bad = [k["term"] for k in terms
+           if not by_name.get(k["term"].strip().lower(), "(no entry)").startswith(k["plain_meaning"].rstrip(".")[:60])]
+    return bool(terms) and not bad, "key terms: %s; not dictionary wording: %s" % ([k["term"] for k in terms], bad)
+
