@@ -15,6 +15,7 @@ import logging
 import re
 
 from ..config import MAX_KEY_TERMS, USE_JSON_SCHEMA
+from ..unknown_terms import advanced_terms_without_entry
 from ..contracts import DraftHandoff, ExplainResult, KeyTerm, Prompt, ResearchHandoff, RetrievalResult
 from ..inference.backend import ModelBackend, ModelError, ModelTimeout
 from ..postprocess import to_result
@@ -98,6 +99,9 @@ class Explainer:
         result, dropped = ground_key_terms(result, retrieval)
         if dropped:
             log.info("key terms without a dictionary entry were dropped: %s", dropped)
+        if result.status == "ok" and result.rewrite is not None:
+            # name the hard terms the dictionary cannot explain, so the gap is visible instead of silent
+            result = result.model_copy(update={"not_in_dictionary": advanced_terms_without_entry(req.text)})
         if result.status == "ok" and result.grounded:
             confidence = "HIGH"
         else:

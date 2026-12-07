@@ -360,6 +360,18 @@ function renderAnswer(box, d, opts) {
       });
       box.appendChild(ul);
     }
+    if (r.not_in_dictionary && r.not_in_dictionary.length) {
+      // hard terms with no dictionary entry: say so, and let the student look one up (word mode, trusted sites)
+      box.appendChild(el("div", "label", "Not in the dictionary"));
+      const row = el("div", "actions"); row.style.flexWrap = "wrap"; row.style.marginTop = "4px";
+      r.not_in_dictionary.forEach((t) => {
+        const b = el("button", "chip", t); b.type = "button";
+        b.addEventListener("click", () => { if (!busy) lookUpTerm(t, box, opts); });
+        row.appendChild(b);
+      });
+      box.appendChild(row);
+      box.appendChild(el("p", "fine", "Tap one to look it up."));
+    }
   } else if (d.status === "not_found") {
     box.appendChild(el("p", null, "I could not find this in the dictionary, so there is no answer I can stand behind. Check the spelling, or set Web to Always and ask again."));
     const guess = r.card && r.card.clinical_definition;
@@ -420,6 +432,12 @@ async function runExplain(text, mode, web, target, opts) {
   } finally {
     clearInterval(poll); w.stop(); setBusy(false);
   }
+}
+// A term from the "Not in the dictionary" line. In the Reader the answer replaces the one shown; on the Ask
+// screen it is asked like any typed word.
+async function lookUpTerm(term, box, opts) {
+  if (opts && opts.noQuiz) await runExplain(term, "word", "auto", box, opts);
+  else await explain(term);
 }
 async function explain(text) {
   userMsg(text);

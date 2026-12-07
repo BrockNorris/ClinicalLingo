@@ -107,6 +107,8 @@ class ExplainResult(BaseModel):
     confidence: Optional[Confidence] = None      # lowest confidence reported by any agent
     issues: list[str] = Field(default_factory=list)  # what the Verifier (or Researcher) flagged
     corrected_from: Optional[str] = None         # what the student typed, when the Researcher corrected the spelling
+    # Sentence/page only: technical medical words in the original that no dictionary entry covers (unknown_terms.py)
+    not_in_dictionary: list[str] = Field(default_factory=list)
 
 
 # --- Agent handoffs -------------------------------------------------------------------
