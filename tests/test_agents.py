@@ -278,6 +278,11 @@ def test_number_and_negation_helpers():
     # ...without hiding a clinical number that follows a reference
     assert missing_numbers("Figure 3-2 shows a 4 cm cyst and 2 stones.", "A cyst.") == ["4", "2"]
     assert missing_numbers("As in Figure 4, 5 stones are seen.", "Stones are seen.") == ["5"]
+    # the passage from the 2026-12-06 phone test: figure ranges across a line break, and levels written as ordinals
+    passage = ("pivot for rotational movement of the atlas (Figs. 4.14-4.19). The atlas articulates at the atlantoaxial "
+               "joint (Figs. 4.15-4.17 and 4.19-4.21). The cervical vertebrae C3-C6 have bifid spinous processes (Figs. 4.22 and\n4.23).")
+    assert missing_numbers(passage, "The third through sixth neck bones have split tips.") == []
+    assert missing_numbers(passage, "The neck bones have split tips.") == ["3", "6"]
     assert negation_kept("No gallstones are seen.", "There aren't any gallstones.")
     assert not negation_kept("No gallstones are seen.", "Gallstones are seen.") and negation_kept("Stones seen.", "Stones.")
 

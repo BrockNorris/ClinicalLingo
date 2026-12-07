@@ -40,6 +40,9 @@ _SPELLED = {"2": "two", "3": "three", "4": "four", "5": "five",
             "6": "six", "7": "seven", "8": "eight", "9": "nine", "10": "ten",
             "11": "eleven", "12": "twelve", "13": "thirteen", "14": "fourteen", "15": "fifteen",
             "16": "sixteen", "17": "seventeen", "18": "eighteen", "19": "nineteen", "20": "twenty"}
+# "second" is left out for the same reason as "one": it is an ordinary word ("a second look", a unit of time).
+_ORDINAL = {"3": "third", "4": "fourth", "5": "fifth", "6": "sixth", "7": "seventh", "8": "eighth", "9": "ninth",
+            "10": "tenth", "11": "eleventh", "12": "twelfth"}
 # A reference number: 3, 3-2, 12.4, 3\u20131 (any dash a textbook or a phone's text capture produces), with a panel letter.
 _REF_NUM = r"\d+(?:\s?[-.:\u2010-\u2015\u2212]\s?\d+)*[A-Za-z]?"
 _REFERENCE = re.compile(
@@ -55,16 +58,18 @@ MAX_ISSUES = 3
 
 
 def missing_numbers(original: str, rewritten: str) -> list[str]:
-    """Numbers in the original that are absent from the rewrite (as digits or, for 2-20, spelled out).
-    Figure/table/page references are not clinical facts and are ignored. Known limits: spelled-out
-    numbers above twenty and ordinals ("2nd" -> "second") are reported as missing (a false alarm, which
-    costs one revision); it does not check that a number is still attached to the same structure."""
+    """Numbers in the original that are absent from the rewrite (as digits, spelled out for 2-20, or as an
+    ordinal for 3-12). Figure/table/page references are not clinical facts and are ignored. Known limits:
+    spelled-out numbers above twenty and "2" written as "second" are reported as missing (a false alarm,
+    which costs one revision); it does not check that a number is still attached to the same structure."""
     original = _REFERENCE.sub(" ", original).replace(",", "")
     out, missing = rewritten.lower().replace(",", ""), []
     for n in dict.fromkeys(re.findall(r"\d+(?:\.\d+)?", original)):
         if re.search(r"(?<![\d.])%s(?!\d|\.\d)" % re.escape(n), out):
             continue
         if n in _SPELLED and re.search(r"\b%s\b" % _SPELLED[n], out):
+            continue
+        if n in _ORDINAL and re.search(r"\b%s\b" % _ORDINAL[n], out):  # "C3-C6" -> "third through sixth"
             continue
         missing.append(n)
     return missing
