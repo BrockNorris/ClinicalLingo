@@ -111,6 +111,8 @@
   .pair ol { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
   .pair p.fine { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
   #r-doc { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #r-hint { margin: 0; padding: 8px 16px; font-size: 12px; line-height: 1.4; color: var(--muted);
+            border-bottom: 1px solid var(--line); }
   #r-text { flex: 1; overflow-y: auto; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere;
             font-size: 16px; line-height: 1.75; }
   #r-text .w { border-radius: 4px; cursor: pointer; padding: 2px 0; }
@@ -141,7 +143,7 @@
   <section id="view-reader" class="view" hidden>
     <div id="r-empty">
       <h1>Read a passage</h1>
-      <p>Put textbook text here, then tap a word or drag across a sentence. Only the part you pick is explained.</p>
+      <p>Put textbook text here, then tap a word, tap it again for its sentence, or drag across more. Only the part you pick is explained.</p>
       <textarea id="r-input" placeholder="Paste text here" aria-label="Passage text"></textarea>
       <div class="actions">
         <button type="button" class="chip primary" id="r-load" disabled>Open in reader</button>
@@ -150,6 +152,7 @@
       <div id="r-pair" class="pair" hidden></div>
     </div>
     <div id="r-doc" hidden>
+      <p id="r-hint">Tap a word to pick it. Tap it again for its whole sentence. Drag to pick more.</p>
       <div id="r-text" aria-label="Passage. Tap a word to select it."></div>
       <div id="r-sheet" hidden>
         <button type="button" class="chip" id="r-close">Close</button>

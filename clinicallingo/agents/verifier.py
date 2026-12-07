@@ -40,7 +40,16 @@ _SPELLED = {"2": "two", "3": "three", "4": "four", "5": "five",
             "6": "six", "7": "seven", "8": "eight", "9": "nine", "10": "ten",
             "11": "eleven", "12": "twelve", "13": "thirteen", "14": "fourteen", "15": "fifteen",
             "16": "sixteen", "17": "seventeen", "18": "eighteen", "19": "nineteen", "20": "twenty"}
-_REFERENCE = re.compile(r"\b(fig(ure)?s?\.?|tables?|pp?\.|pages?|chapters?|sections?)\s*\d+(?:[-.\u2013]\d+)*", re.IGNORECASE)
+# A reference number: 3, 3-2, 12.4, 3\u20131 (any dash a textbook or a phone's text capture produces), with a panel letter.
+_REF_NUM = r"\d+(?:\s?[-.:\u2010-\u2015\u2212]\s?\d+)*[A-Za-z]?"
+_REFERENCE = re.compile(
+    # "Figures 4 and 5", "Figs. 3-1, 3-2", "pp. 112-114", "Tables 2 to 4": a plural label takes the whole list
+    r"\b(?:fig(?:ure)?s\.?|tables|eqs\.?|equations|pp\.?|pages|chapters|sections)\s*" + _REF_NUM
+    + r"(?:(?:\s*(?:,|and|&|to|through))+\s*" + _REF_NUM + r")*"
+    # "Figure 3-2", "Fig. 12.4A", "Table 6", "p. 112", "Chapter 7", "Eq. 2"
+    + r"|\b(?:fig(?:ure)?\.?|table|eq\.?|equation|p\.|page|chapter|ch\.|section)\s*" + _REF_NUM
+    # numbered citations: [12], [3, 4]
+    + r"|\[\d+(?:\s*[,\u2013-]\s*\d+)*\]", re.IGNORECASE)
 _NEGATION = re.compile(r"\b(no|not|without|absent|negative|none|never|neither|nor)\b|n't\b", re.IGNORECASE)
 MAX_ISSUES = 3
 

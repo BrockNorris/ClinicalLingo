@@ -271,6 +271,13 @@ def test_number_and_negation_helpers():
     assert missing_numbers("measures 5 cm", "measures 5.2 cm") == ["5"] and missing_numbers("5 cm.", "It is 5.") == []
     assert missing_numbers("1 stone", "no one saw a stone") == ["1"] and missing_numbers("5,000 Hz", "5000 Hz") == []
     assert missing_numbers("See Figure 3-2 and p. 112: the duct is 6 mm.", "The duct is 6 mm.") == []
+    # figure, table and page references in every shape a textbook or a phone's text capture gives them
+    for ref in ("(Figs. 4-1 and 4-2)", "(see Figures 4, 5, and 6)", "(Fig. 12‑3A)", "(FIGURE 3—1)", "(Fig 3 - 1)",
+                "(Tables 2 to 4)", "(pp. 112–114)", "(Eq. 2)", "[12]", "[3, 4]", "(Ch. 7, Figure 7.10B)"):
+        assert missing_numbers(f"The duct is 6 mm {ref}.", "The duct is 6 mm.") == [], ref
+    # ...without hiding a clinical number that follows a reference
+    assert missing_numbers("Figure 3-2 shows a 4 cm cyst and 2 stones.", "A cyst.") == ["4", "2"]
+    assert missing_numbers("As in Figure 4, 5 stones are seen.", "Stones are seen.") == ["5"]
     assert negation_kept("No gallstones are seen.", "There aren't any gallstones.")
     assert not negation_kept("No gallstones are seen.", "Gallstones are seen.") and negation_kept("Stones seen.", "Stones.")
 
