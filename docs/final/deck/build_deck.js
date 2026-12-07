@@ -207,8 +207,8 @@ function slideControl(s) {
   s.addText("Lesson: my most fragile component is the dictionary", { placeholder: "title" });
   const pts = [
     ["Every check comes after the dictionary", "Three agents and five checks, and all of them trust the entry they were handed."],
-    ["My dictionary is 248 entries nobody has reviewed", "It is a seed made to get the system working. A wrong entry in it is a real risk, not a made-up one."],
-    ["The fix can't be the whole internet", "Clinical meaning has to be preserved, so each entry should be compared with a trusted medical site."],
+    ["Only 192 of my 248 entries match a trusted site", "I cross-checked it once against Radiopaedia and two NIH sources. 56 entries have no source, hypoechoic among them, and no person has reviewed any."],
+    ["The fix can't be the whole internet", "Clinical meaning has to be preserved, so that comparison with a trusted medical site should run inside the system, before an entry is used."],
   ];
   pts.forEach(([h, body], i) => {
     const y = 1.85 + i * 1.02;
@@ -217,7 +217,7 @@ function slideControl(s) {
     T(s, body, { x: 1.25, y: y + 0.36, w: 8.1, h: 0.5, fontSize: 13, color: K.light });
   });
   T(s, "github.com/BrockNorris/ClinicalLingo", { x: 0.6, y: 5.0, w: 6, h: 0.3, fontSize: 12, color: K.light });
-  s.addNotes("About 1 minute. Say this in your own words, do not read it. The question from the reflection: which single component could make the whole system fail silently? For me it is the dictionary. I spent my effort checking the answer and none checking what the answer is built on, and the dictionary is a seed that has not been reviewed. I can't fix that by letting the model use the whole internet, because the clinical meaning has to be preserved. So the next thing to build is a comparison of each entry against a trusted medical site.");
+  s.addNotes("About 1 minute. Say this in your own words, do not read it. The question from the reflection: which single component could make the whole system fail silently? For me it is the dictionary. I spent my effort checking the answer and none checking what the answer is built on, and the dictionary is a seed that no person has reviewed. After finding this I ran a one-time cross-check of the dictionary: 192 of the 248 entries match a trusted site (Radiopaedia 123, NCI Thesaurus 66, MeSH 3), and 56 have no source at all. Those 56 are mostly ultrasound terms like hypoechoic, the very word in my failure. Matched means a program found the same topic with no opposite wording, not that a person read it. I can't fix this by letting the model use the whole internet, because the clinical meaning has to be preserved. So the next thing to build is that comparison inside the system, before an entry is used. It is not in the system I showed today.");
 }
 
 (async () => {
