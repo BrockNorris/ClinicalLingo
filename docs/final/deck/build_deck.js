@@ -77,7 +77,9 @@ pres.addSection({ title: "Pitch" });
   node(s, 4.3, 1.4, 1.55, 0.8, "Researcher", "finds the evidence", "E3F1FB", "5C9BD1", "Researcher");
   node(s, 6.05, 1.4, 1.55, 0.8, "Explainer", "writes the draft", "E3F1FB", "5C9BD1", "Explainer");
   node(s, 7.8, 1.4, 1.55, 0.8, "Verifier", "judges the draft", "E3F1FB", "5C9BD1", "Verifier");
-  arrow(s, 1.95, 1.8, 2.3, 1.8); arrow(s, 3.85, 1.8, 4.3, 1.8); arrow(s, 5.85, 1.8, 6.05, 1.8); arrow(s, 7.6, 1.8, 7.8, 1.8);
+  arrow(s, 1.95, 1.66, 2.3, 1.66); arrow(s, 2.3, 1.96, 1.95, 1.96, K.green);  // question in, answer back
+  T(s, "question in, answer + confidence back", { x: 0.5, y: 2.27, w: 3.35, h: 0.2, fontSize: 9, color: K.green, align: "center" });
+  arrow(s, 3.85, 1.8, 4.3, 1.8); arrow(s, 5.85, 1.8, 6.05, 1.8); arrow(s, 7.6, 1.8, 7.8, 1.8);
   // the verdict goes back to the orchestrator, which decides what the student sees
   seg(s, 8.575, 1.4, 8.575, 1.13, K.green); seg(s, 3.075, 1.13, 8.575, 1.13, K.green); arrow(s, 3.075, 1.13, 3.075, 1.4, K.green);
   T(s, "verdict back to the orchestrator", { x: 3.2, y: 0.97, w: 3.2, h: 0.16, fontSize: 9, color: K.green });
