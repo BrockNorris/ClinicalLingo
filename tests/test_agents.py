@@ -257,6 +257,29 @@ def test_web_passages_support_an_answer_at_medium(embedder, indexes, run_log, tm
     assert by_agent(entry, "researcher")[0]["tool_calls"][0]["ok"] is True
 
 
+def test_a_web_passage_that_never_uses_the_term_is_not_evidence(embedder, indexes, run_log, tmp_path):
+    """Phone test 2026-12-06: a search for "bifid" returned a Bifidobacterium page and the answer came out wrong at
+    MEDIUM. The passage is discarded, so the term is reported as not found."""
+    from clinicallingo.agents.researcher import mentions_term
+    assert mentions_term("An odontoid fracture involves the dens.", "odontoid")
+    assert mentions_term("Bifid spinous processes are typical.", "bifid") and mentions_term("two echogenic foci", "echogenic focus") is False
+    assert not mentions_term("Bifidobacterium bifidum is a probiotic.", "bifid")
+    assert mentions_term("High resistance flow is normal in limb arteries.", "high-resistance flow")
+    med, gen = indexes
+
+    class Web:
+        def lookup(self, term):
+            return WebResult(query=term, chunks=[WebChunk(
+                text="Bifidobacterium bifidum is a probiotic bacterium found in supplements and fermented food.",
+                url="https://www.webmd.com/vitamins-supplements/bifidobacterium-bifidum", domain="webmd.com")])
+    r = Retriever(embedder, med, gen, VectorIndex("web_cache"), web_tool=Web(), web_cache_dir=tmp_path / "wc")
+    pipe = Pipeline(backend=FakeBackend(Script()), embedder=embedder, retriever=r, run_log_path=run_log)
+    result, retrieval, entry = pipe.explain("bifid", "word")
+    assert result.status == "not_found" and result.confidence == "LOW"
+    assert not [c for c in retrieval.chunks if c.index_name == "web_cache"]
+    assert "never use the term" in " ".join(by_agent(entry, "researcher")[0]["reasons"])
+
+
 def test_no_agents_flag_keeps_the_single_pass_path(backend, embedder, retriever, run_log):
     pipe = Pipeline(backend=backend, embedder=embedder, retriever=retriever, run_log_path=run_log, allow_web=False, agents=False)
     result, _, entry = pipe.explain("echogenic", "word")

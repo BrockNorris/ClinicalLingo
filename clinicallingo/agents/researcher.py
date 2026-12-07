@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import difflib
 import logging
+import re
 from time import perf_counter
 
 from ..config import SPELLING_CANDIDATES, SPELLING_CUTOFF
@@ -38,6 +39,13 @@ def is_entry_for(chunk, term: str) -> bool:
     enough: "mass effect" contains the entry "mass" but is not that entry."""
     t = term.strip().lower()
     return chunk.index_name != "web_cache" and t in [chunk.term.lower(), *(s.lower() for s in chunk.synonyms)]
+
+
+def mentions_term(text: str, term: str) -> bool:
+    """Every word of the term appears in the text as a whole word (a plural counts). "bifid" is not in
+    "Bifidobacterium bifidum"; "odontoid" is in "odontoid fracture"."""
+    words = re.findall(r"[A-Za-z0-9]+", term)
+    return bool(words) and all(re.search(r"\b%s(?:s|es)?\b" % re.escape(w), text, re.IGNORECASE) for w in words)
 
 
 def _exact(r: RetrievalResult, req: ValidatedRequest) -> bool:
@@ -116,14 +124,21 @@ class Researcher:
                     reasons.append(f"web lookup failed: {r.web_error}")
 
         # Web passages were written by someone else; clean them again on the way into a prompt.
-        chunks = []
+        chunks, off_topic = [], 0
         for c in r.chunks:
             if c.index_name == "web_cache":
                 text, _ = sanitize_passage(c.text)
                 if not text:
                     continue
+                # A search for "bifid" returned a page about Bifidobacterium, and the answer said bifid "relates to
+                # bacteria" (phone test, 2026-12-06). A passage fetched for a term must actually use that term.
+                if req.mode == "word" and c.term.strip().lower() == req.text.strip().lower() and not mentions_term(text, req.text):
+                    off_topic += 1
+                    continue
                 c = c.model_copy(update={"text": text})
             chunks.append(c)
+        if off_topic:
+            reasons.append(f"{off_topic} web passage(s) that never use the term were discarded")
         r = r.model_copy(update={"chunks": chunks})
 
         if _exact(r, req):
