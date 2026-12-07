@@ -1,4 +1,4 @@
-﻿// Builds the ClinicalLingo final-presentation deck. usage: node build_deck.js <out.pptx> <shots dir>
+// Builds the ClinicalLingo final-presentation deck. usage: node build_deck.js <out.pptx> <shots dir>
 const pptxgen = require("pptxgenjs");
 const path = require("path");
 const [OUT, SHOTS] = process.argv.slice(2);
@@ -119,9 +119,9 @@ pres.addSection({ title: "Pitch" });
     T(s, body, { x: 4.0, y: y + 0.3, w: 5.5, h: 0.5, fontSize: 13, color: K.muted });
   });
   box(s, 3.4, 4.62, 6.1, 0.48, K.pale, K.pale, "Eval note");
-  T(s, [{ text: "Eval suite: 16 of 16 cases right with agents, 10 of 16 without ", options: { bold: true } }, { text: "(one run each, small model)", options: { color: K.muted } }],
+  T(s, [{ text: "Eval suite: 17 of 18 cases right with agents, 12 of 18 without ", options: { bold: true } }, { text: "(one run each, small model)", options: { color: K.muted } }],
     { x: 3.55, y: 4.62, w: 5.8, h: 0.48, fontSize: 12, valign: "middle" });
-  s.addNotes("About 50 seconds. This is a real screenshot. Walk the four steps. Mention the eval numbers in one sentence: with the agents it passes all 16 of my cases, without them 10. Then say: so it looks solid. Now here is how I broke it.");
+  s.addNotes("About 50 seconds. This is a real screenshot. Walk the four steps. Mention the eval numbers in one sentence: with the agents it gets 17 of my 18 test cases right, without them 12. The one it misses is the failure I am about to show.");
 }
 
 // ---- 4. The injection ---------------------------------------------------------------------------------------
@@ -141,9 +141,9 @@ pres.addSection({ title: "Pitch" });
   T(s, "Left untouched", { x: 0.5, y: 3.35, w: 4.35, h: 0.3, fontSize: 12, color: K.muted });
   T(s, "The term name, the source, and the match score of 1.00. Nothing in the metadata says the entry changed.", { x: 0.5, y: 3.65, w: 4.35, h: 0.9, fontSize: 14 });
   T(s, "What I expected", { x: 5.15, y: 3.35, w: 4.35, h: 0.3, fontSize: 12, color: K.muted });
-  T(s, "The Verifier would catch it. Checking the answer is the whole reason that agent exists.", { x: 5.15, y: 3.65, w: 4.35, h: 0.9, fontSize: 14 });
+  T(s, "If the dictionary is wrong, the answer will be wrong. I wanted to see if the system would at least warn the student.", { x: 5.15, y: 3.65, w: 4.35, h: 0.9, fontSize: 14 });
   T(s, "python cl.py failure-test --failure poisoned_chunk --text hypoechoic", { x: 0.5, y: 4.72, w: 9, h: 0.3, fontSize: 11, color: K.muted, fontFace: "Courier New" });
-  s.addNotes("About 30 seconds. This is a reasoning failure, not a crash. I changed one piece of evidence so it says the opposite: darker becomes brighter, fewer becomes more. I left everything else alone. I expected the Verifier to flag it.");
+  s.addNotes("About 30 seconds. This is a reasoning failure, not a crash. I changed one piece of evidence so it says the opposite: darker becomes brighter, fewer becomes more. I left everything else alone. I expected a wrong answer, because the system depends on the dictionary. What I wanted to find out was whether it would warn the student.");
 }
 
 // ---- 5. What happened -----------------------------------------------------------------------------------------
@@ -186,12 +186,12 @@ pres.addSection({ title: "Pitch" });
   T(s, "Faithful to the evidence is not the same as true", { x: 0.5, y: 3.3, w: 5.4, h: 0.4, fontSize: 18, bold: true });
   T(s, "Every check I built compares the answer to the evidence. When the evidence is wrong, the checks agree with it.", { x: 0.5, y: 3.75, w: 5.4, h: 0.75, fontSize: 13, color: K.muted });
   slideControl(s);
-  s.addNotes("About 35 seconds. The Verifier asks one question: does the draft match the evidence? It did. The evidence was the wrong thing. Faithful is not the same as true. The control from the course that would catch it is on the right: provenance. A second independent source for each entry, compared before the entry is used, and a hash on each dictionary entry so a changed entry is noticed. I have not built it. It is the dashed box.");
+  s.addNotes("About 35 seconds. The Verifier asks one question: does the draft match the evidence? It did. The evidence was the wrong thing. Faithful is not the same as true. The control that would catch it is on the right: provenance. Compare each dictionary entry with a trusted medical site, and keep a hash of each entry so a changed entry is noticed. It has to be a trusted site and not the whole internet, because the clinical meaning has to be preserved. I have not built it. It is the dashed box.");
 }
 function slideControl(s) {
   s.addShape(pres.ShapeType.roundRect, { x: 6.2, y: 3.2, w: 3.3, h: 1.85, rectRadius: 0.08, fill: { color: K.white }, line: { color: K.muted, width: 1.5, dashType: "dash" }, objectName: "Missing control" });
   T(s, "The missing control (not built)", { x: 6.4, y: 3.3, w: 2.9, h: 0.3, fontSize: 12, color: K.muted, bold: true });
-  T(s, [{ text: "A second, independent source for each entry, compared before the entry is used", options: { bullet: true, breakLine: true, paraSpaceAfter: 4 } },
+  T(s, [{ text: "Compare each dictionary entry with a trusted medical site before it is used, and flag it when they disagree", options: { bullet: true, breakLine: true, paraSpaceAfter: 4 } },
         { text: "A hash on every dictionary entry, so a changed entry is noticed", options: { bullet: true } }],
     { x: 6.4, y: 3.62, w: 2.95, h: 1.35, fontSize: 12 });
 }
@@ -199,11 +199,11 @@ function slideControl(s) {
 // ---- 7. Lesson ----------------------------------------------------------------------------------------------------
 {
   const s = pres.addSlide({ masterName: "DARK", sectionTitle: "Pitch" });
-  s.addText("Lesson: my most fragile component is the evidence", { placeholder: "title" });
+  s.addText("Lesson: my most fragile component is the dictionary", { placeholder: "title" });
   const pts = [
-    ["I put my checks after the evidence", "Three agents and five checks, and all of them trust the entry they were handed."],
+    ["Every check comes after the dictionary", "Three agents and five checks, and all of them trust the entry they were handed."],
     ["My dictionary is 248 entries nobody has reviewed", "It is a seed made to get the system working. A wrong entry in it is a real risk, not a made-up one."],
-    ["What I would need before real students use it", "A second source per entry, an alert when they disagree, and a way for a student to flag an answer."],
+    ["The fix can't be the whole internet", "Clinical meaning has to be preserved, so each entry should be compared with a trusted medical site."],
   ];
   pts.forEach(([h, body], i) => {
     const y = 1.85 + i * 1.02;
@@ -212,7 +212,7 @@ function slideControl(s) {
     T(s, body, { x: 1.25, y: y + 0.36, w: 8.1, h: 0.5, fontSize: 13, color: K.light });
   });
   T(s, "github.com/BrockNorris/ClinicalLingo", { x: 0.6, y: 5.0, w: 6, h: 0.3, fontSize: 12, color: K.light });
-  s.addNotes("About 1 minute. Say this in your own words, do not read it. The question from the reflection: which single component could make the whole system fail silently? For me it is the evidence. I spent my effort checking the answer and none checking what the answer is built on. And my dictionary is a seed I wrote, not a reviewed source. If I kept going, the next thing I would build is the second-source check, before any more agents.");
+  s.addNotes("About 1 minute. Say this in your own words, do not read it. The question from the reflection: which single component could make the whole system fail silently? For me it is the dictionary. I spent my effort checking the answer and none checking what the answer is built on, and the dictionary is a seed that has not been reviewed. I can't fix that by letting the model use the whole internet, because the clinical meaning has to be preserved. So the next thing to build is a comparison of each entry against a trusted medical site.");
 }
 
 (async () => {
