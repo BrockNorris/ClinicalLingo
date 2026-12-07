@@ -72,12 +72,15 @@ pres.addSection({ title: "Pitch" });
   const s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Pitch" });
   s.addText("One question passes through three agents", { placeholder: "title" });
   node(s, 0.5, 1.4, 1.45, 0.8, "Chat page", "local server, HTTP", "FFF8E1", "D9B45A", "Chat page");
-  node(s, 2.3, 1.4, 1.55, 0.8, "Orchestrator", "plain code, fixed order", "FFF8E1", "D9B45A", "Orchestrator");
+  node(s, 2.3, 1.4, 1.55, 0.8, "Orchestrator", "runs the agents, then decides", "FFF8E1", "D9B45A", "Orchestrator");
   box(s, 4.15, 1.2, 5.35, 1.55, K.pale, K.line, "Agents group");
   node(s, 4.3, 1.4, 1.55, 0.8, "Researcher", "finds the evidence", "E3F1FB", "5C9BD1", "Researcher");
   node(s, 6.05, 1.4, 1.55, 0.8, "Explainer", "writes the draft", "E3F1FB", "5C9BD1", "Explainer");
   node(s, 7.8, 1.4, 1.55, 0.8, "Verifier", "judges the draft", "E3F1FB", "5C9BD1", "Verifier");
   arrow(s, 1.95, 1.8, 2.3, 1.8); arrow(s, 3.85, 1.8, 4.3, 1.8); arrow(s, 5.85, 1.8, 6.05, 1.8); arrow(s, 7.6, 1.8, 7.8, 1.8);
+  // the verdict goes back to the orchestrator, which decides what the student sees
+  seg(s, 8.575, 1.4, 8.575, 1.13, K.green); seg(s, 3.075, 1.13, 8.575, 1.13, K.green); arrow(s, 3.075, 1.13, 3.075, 1.4, K.green);
+  T(s, "verdict back to the orchestrator", { x: 3.2, y: 0.97, w: 3.2, h: 0.16, fontSize: 9, color: K.green });
   T(s, "hands on evidence + confidence", { x: 4.3, y: 2.27, w: 1.55, h: 0.42, fontSize: 10, color: K.muted, align: "center" });
   T(s, "hands on draft + confidence", { x: 6.05, y: 2.27, w: 1.55, h: 0.42, fontSize: 10, color: K.muted, align: "center" });
   T(s, "pass, revise once, or reject", { x: 7.8, y: 2.27, w: 1.55, h: 0.42, fontSize: 10, color: K.muted, align: "center" });
@@ -90,14 +93,14 @@ pres.addSection({ title: "Pitch" });
   node(s, 4.15, 4.3, 5.35, 0.6, "Ollama on the same laptop", "phi3:mini (3.8B) writes and judges, all-minilm embeds", K.grey, "8A8A8A", "Ollama");
   // confidence rule
   box(s, 0.5, 2.95, 3.35, 1.95, K.white, K.line, "Confidence rule");
-  T(s, "What the student sees", { x: 0.7, y: 3.07, w: 2.95, h: 0.3, fontSize: 12, color: K.muted });
+  T(s, "The orchestrator shows the student", { x: 0.7, y: 3.07, w: 2.95, h: 0.3, fontSize: 12, color: K.muted });
   T(s, "The lowest confidence any agent reported", { x: 0.7, y: 3.37, w: 2.95, h: 0.62, fontSize: 16, bold: true });
   [["HIGH", K.light, K.green], ["MEDIUM", K.amberPale, K.amber], ["LOW", K.redPale, K.red]].forEach(([t, f, c], i) => {
     box(s, 0.7 + i * 1.0, 4.15, 0.9, 0.36, f, f, "Level " + t);
     T(s, t, { x: 0.7 + i * 1.0, y: 4.15, w: 0.9, h: 0.36, fontSize: 11, bold: true, color: c, align: "center", valign: "middle" });
   });
   T(s, "A rejected draft is never shown.", { x: 0.7, y: 4.57, w: 2.95, h: 0.28, fontSize: 11, color: K.muted });
-  s.addNotes("About 1 minute. Point at the boxes, left to right. The chat page sends the question to an orchestrator, which is plain code, not a model. Researcher: the only agent with tools. It looks in the dictionary and, if a term has no entry, calls an allow-listed web search. It hands on evidence plus a confidence. Explainer: no tools, writes only from that evidence. Verifier: no tools, checks the draft against the same evidence and says pass, revise once, or reject. The student sees the lowest confidence of the three.");
+  s.addNotes("About 1 minute. Point at the boxes, left to right. The chat page sends the question to an orchestrator, which is plain code, not a model. It runs the three agents in order and gets the verdict back at the end (the green arrow). Researcher: the only agent with tools. It looks in the dictionary and, if a term has no entry, calls an allow-listed web search. It hands on evidence plus a confidence. Explainer: no tools, writes only from that evidence. Verifier: no tools, checks the draft against the same evidence and says pass, revise once, or reject. The student sees the lowest confidence of the three.");
 }
 
 // ---- 3. One request ---------------------------------------------------------------------------------------
@@ -110,7 +113,7 @@ pres.addSection({ title: "Pitch" });
     ["Researcher", "Finds the term's own dictionary entry. No web call needed. Confidence HIGH."],
     ["Explainer", "Writes the card from that entry only. It cites the entry. Confidence HIGH."],
     ["Verifier", "The term has its own entry, the card cites it, and the model judge finds no contradiction. Pass."],
-    ["Orchestrator", "Lowest of the three is HIGH, so the student gets the green badge."],
+    ["Back to the orchestrator", "It takes the lowest of the three, here HIGH, so the student gets the green badge."],
   ];
   steps.forEach(([h, body], i) => {
     const y = 1.25 + i * 0.84;
