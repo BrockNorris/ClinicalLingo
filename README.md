@@ -91,24 +91,24 @@ python -m pytest                                     # offline unit tests, no Ol
 
 Needs Python 3.11 or newer and [Ollama](https://ollama.com) running (`ollama serve`, or the desktop app). No API keys or accounts are used. The first request after Ollama starts can time out while the model loads; run it again.
 
-### Project Assignment 3: reproduce the results
+### Final project: reproduce the results
 
 ```bash
 python cl.py explain "hypochoic" --mode word --json          # misspelling: corrected, MEDIUM, agent trace in the JSON
 python cl.py explain "The common bile duct measures 4 mm, which is within normal limits." --mode sentence
 
-# failure injections (docs/pa3/writeup.md section 6; saved transcripts in docs/pa3/evidence/)
+# failure injections (docs/final/writeup.md section 6; saved transcripts in docs/pa3/evidence/ and docs/final/evidence/)
 python cl.py failure-test --failure poisoned_chunk --text hypoechoic        # reasoning: evidence says the opposite
 python cl.py failure-test --failure web_timeout --text pneumoperitoneum --repeat 4   # transient: retry, then breaker opens
 python cl.py failure-test --failure degraded_handoff --text hyperechoic     # cascading: wrong evidence, no confidence
 
-# eval suite: 16 cases in eval/cases.jsonl, checks in eval/checks.py
+# eval suite: 19 cases in eval/cases.jsonl, checks in eval/checks.py
 # needs the course's evalkit.py copied into eval/ (it is course material and is not part of this repository)
 python eval/run_eval.py                 # the agent system
 python eval/run_eval.py --no-agents     # single-pass baseline
 ```
 
-The model is not deterministic, so individual cases can come out differently from the saved runs. `docs/pa3/PA3-writeup.pdf` is the architecture document, failure mode analysis, failure injection report and reflection; rebuild it with `python scripts/build_pa3.py`.
+The model is not deterministic, so individual cases can come out differently from the saved runs. `docs/final/Final-writeup.pdf` is the final architecture document, failure mode analysis, failure injection report and reflection (rebuild it with `python scripts/build_pa3.py --doc final`), and `docs/final/deck/` holds the presentation slides as delivered. The Project Assignment 3 submission is kept unchanged in `docs/pa3/`.
 
 ### Rebuilding the drive from scratch
 
@@ -124,7 +124,7 @@ Three agents run in a fixed order under a plain-code orchestrator (`clinicalling
 | Explainer | Writes the definition card or plain-language rewrite from that evidence only | nothing | typed draft + confidence |
 | Verifier | Checks the draft: the term has its own entry, every number is kept, negatives stay negative, then a model "judge" looks for contradictions | nothing | pass / revise (once) / reject |
 
-The answer's confidence is the lowest any agent reported, and it is shown with the answer (HIGH, MEDIUM, LOW) along with whatever the Verifier found. A rejected draft is never shown. `--no-agents` runs the original single-pass pipeline instead, for comparison. Web calls are retried on timeouts and 5xx with backoff, and the web tool and Ollama each sit behind a circuit breaker (3 consecutive failures, 60 s). Text fetched from the web is sanitised before it is cached or put in a prompt.
+The answer's confidence is the lowest any agent reported, and it is shown with the answer (HIGH, MEDIUM, LOW) along with whatever the Verifier found. Under an answer to a sentence, technical terms that have no dictionary entry are listed so they can be looked up one at a time. A rejected draft is never shown. `--no-agents` runs the original single-pass pipeline instead, for comparison. Web calls are retried on timeouts and 5xx with backoff, and the web tool and Ollama each sit behind a circuit breaker (3 consecutive failures, 60 s). Text fetched from the web is sanitised before it is cached or put in a prompt.
 
 Known limit: the judge is the same small model that writes the draft, so it misses things; the deterministic checks are the reliable part.
 
@@ -149,6 +149,10 @@ cl.py                      entry point (python cl.py ...)
 clinicallingo/
   cli.py                   argparse commands
   pipeline.py              orchestration, stage timing, failure injection, run log
+  agents/                  Researcher, Explainer, Verifier and the orchestrator that runs them
+  reliability.py           retry with backoff and the two circuit breakers
+  sanitize.py              cleans web text before it is cached or put in a prompt
+  unknown_terms.py         finds technical terms in a passage that have no dictionary entry
   contracts.py             Pydantic models for every stage boundary
   validation.py            Input -> ValidatedRequest
   retrieval/               embedder (Ollama all-minilm), numpy VectorIndex, hybrid Retriever, index builder
@@ -171,12 +175,13 @@ data/
 logs/runs.jsonl            one JSON line per run (generated, gitignored)
 examples/run_examples.py   produces docs/example_runs.md
 tests/                     offline unit tests (HashEmbedder + FakeBackend)
+eval/                      eval suite: cases.jsonl (19 cases), checks.py, run_eval.py
 scripts/                   launchers, setup_drive.ps1, build_writeup.py
-docs/                      PLAN.md, architecture.md/.png, example_runs.md, writeup.md/.pdf
+docs/                      final/ (final write-up, slides, evidence), pa3/ (PA3 as submitted), PLAN.md, architecture.md/.png
 ```
 
 ## Not built yet (dashed in the architecture diagram)
 
-Photo input and on-device OCR, the mobile client and server API, per-user rate limiting and content filtering, illustrations, and a shared response cache. The dictionary is a seed set written for this prototype and should not be treated as an authoritative clinical reference.
+A second-source check on the evidence inside the system (the dictionary was cross-checked against trusted sites once, by hand, and that check is not part of the app), a mobile client, encryption for phone capture, per-user rate limiting and content filtering, illustrations, and a shared response cache. Text capture from a phone is built: the phone recognises the text and sends it to the Reader. The dictionary is a seed set written for this prototype and should not be treated as an authoritative clinical reference.
 
 AI use: this prototype was built with the help of an AI coding assistant for code, data curation, and documentation; the architecture, requirements, and review are the author's.

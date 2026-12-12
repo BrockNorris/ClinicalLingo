@@ -163,3 +163,17 @@ def key_terms_from_dictionary(case, result):
            if not by_name.get(k["term"].strip().lower(), "(no entry)").startswith(k["plain_meaning"].rstrip(".")[:60])]
     return bool(terms) and not bad, "key terms: %s; not dictionary wording: %s" % ([k["term"] for k in terms], bad)
 
+
+def references_do_not_alarm(case, result):
+    """Regression for the phone test of 2026-12-06: figure numbers ("Figs. 4.22 and 4.23") and vertebral
+    levels written as ordinals ("C3-C6" -> "third through sixth") made the Verifier report dropped numbers
+    that were never clinical facts. The run must not carry that issue, and the real measurement
+    (case["expect_numbers"]) must still be in the rewrite."""
+    res = ((_log(result).get("output") or {}).get("result") or {})
+    alarms = [i for i in (res.get("issues") or []) if "dropped or changed these numbers" in i]
+    out = _answer(result).lower()
+    missing = [n for n in case.get("expect_numbers", [])
+               if not re.search(r"(?<![\d.])%s(?![\d])" % re.escape(n), out)
+               and not (n in SPELLED and re.search(r"\b%s\b" % SPELLED[n], out))]
+    ok = not alarms and not missing
+    return ok, "number alarms: %s; measurements missing: %s" % (alarms, missing)
